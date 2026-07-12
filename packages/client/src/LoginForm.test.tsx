@@ -54,6 +54,12 @@ describe('LoginForm', () => {
     fireEvent.change(invite, { target: { value: 'BAD1-BAD2-BAD3' } })
     fireEvent.blur(invite)
     expect(await screen.findByText(/invite code is not valid/i)).toBeInTheDocument()
+    // The error must be programmatically associated with the input (a11y):
+    // aria-invalid set and aria-describedby points at the element holding the error text.
+    expect(invite).toHaveAttribute('aria-invalid', 'true')
+    const describedBy = invite.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy!)).toHaveTextContent(/invite code is not valid/i)
   })
 
   it('register with a valid invite calls signUp.email with the invite code', async () => {

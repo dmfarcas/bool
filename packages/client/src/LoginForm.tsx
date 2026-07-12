@@ -63,15 +63,11 @@ export function LoginForm() {
             <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" required
                    validate={(v) => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? null : 'Enter a valid email address')} />
             <div onBlur={verifyInvite}>
-              <Field label="Invite code" value={invite} onChange={setInvite} required
-                     placeholder="XXXX-XXXX-XXXX" />
+              <Field label="Invite code" value={invite}
+                     onChange={(v) => { setInvite(v); setInviteError(null) }} required
+                     placeholder="XXXX-XXXX-XXXX"
+                     validate={() => inviteError} />
             </div>
-            {inviteError && (
-              <p role="alert" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: -6, marginBottom: 12,
-                 fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--red)' }}>
-                <span aria-hidden>⚠</span>{inviteError}
-              </p>
-            )}
           </>
         )}
         <Field label="Password" type="password" value={password} onChange={setPassword} passwordToggle required
