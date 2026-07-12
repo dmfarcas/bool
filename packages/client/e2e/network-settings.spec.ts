@@ -1,18 +1,26 @@
 import { test, expect } from './helpers.js'
 
+/**
+ * Opens the network directory dialog (the "+" rail button), asserts its
+ * presence and search-input focus, then clicks Advanced to reveal the raw
+ * host/port form.  Returns the dialog locator so callers can continue
+ * interacting with the advanced form.
+ */
 async function openNetworkSettings(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Add network' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Network Settings' })
+  const dialog = page.getByRole('dialog', { name: 'Add a network' })
   await expect(dialog).toBeVisible()
-  // The dialog moves focus to the first field on open (setTimeout(0)); wait for
-  // that to settle so a subsequent close/click can't race the focus grab.
-  await expect(dialog.getByLabel('Name', { exact: true })).toBeFocused()
+  // The directory moves focus to the search input on open; wait for that to
+  // settle so a subsequent click cannot race the focus grab.
+  await expect(dialog.getByRole('searchbox', { name: /search networks/i })).toBeFocused()
+  // Navigate to the raw host/port form via the Advanced link.
+  await dialog.getByRole('button', { name: /advanced/i }).click()
+  return dialog
 }
 
 test.describe('Network settings', () => {
-  test('opens the dialog with the expected fields', async ({ authedPage: page }) => {
-    await openNetworkSettings(page)
-    const dialog = page.getByRole('dialog', { name: 'Network Settings' })
+  test('opens the directory then the advanced form with the expected fields', async ({ authedPage: page }) => {
+    const dialog = await openNetworkSettings(page)
     await expect(dialog.getByLabel('Name', { exact: true })).toBeVisible()
     await expect(dialog.getByLabel('Host')).toBeVisible()
     await expect(dialog.getByLabel('Port')).toBeVisible()
@@ -24,16 +32,15 @@ test.describe('Network settings', () => {
   test('closes via the close button and via Escape', async ({ authedPage: page }) => {
     await openNetworkSettings(page)
     await page.getByRole('button', { name: 'Close dialog' }).click()
-    await expect(page.getByRole('dialog', { name: 'Network Settings' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Add a network' })).toHaveCount(0)
 
     await openNetworkSettings(page)
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Network Settings' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Add a network' })).toHaveCount(0)
   })
 
   test('required-field validation blocks submitting an empty form', async ({ authedPage: page }) => {
-    await openNetworkSettings(page)
-    const dialog = page.getByRole('dialog', { name: 'Network Settings' })
+    const dialog = await openNetworkSettings(page)
     await dialog.getByRole('button', { name: 'Add network' }).click()
     // HTML5 validation keeps the dialog open and marks the Name field invalid.
     await expect(dialog).toBeVisible()
@@ -44,15 +51,14 @@ test.describe('Network settings', () => {
   })
 
   async function addTestNetwork(page: import('@playwright/test').Page, name: string) {
-    await openNetworkSettings(page)
-    const dialog = page.getByRole('dialog', { name: 'Network Settings' })
+    const dialog = await openNetworkSettings(page)
     await dialog.getByLabel('Name', { exact: true }).fill(name)
     await dialog.getByLabel('Host').fill('127.0.0.1')
     await dialog.getByLabel('Port').fill('1')
     await dialog.getByLabel('TLS (recommended)').uncheck()
     await dialog.getByLabel('Nick').fill('e2ebot')
     await dialog.getByRole('button', { name: 'Add network' }).click()
-    await expect(page.getByRole('dialog', { name: 'Network Settings' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Add a network' })).toHaveCount(0)
   }
 
   test('adding a network persists it and shows it in the sidebar', async ({ authedPage: page }) => {

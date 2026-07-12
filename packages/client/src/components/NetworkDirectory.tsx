@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useChat } from '../store/chat-store.js'
 import { NETWORK_CATALOG, type CatalogNetwork } from '../network-catalog.js'
 import { EmptyState } from './primitives/EmptyState.js'
@@ -18,14 +18,52 @@ function mark(name: string): string {
 
 type Mode = 'list' | 'nick' | 'advanced'
 
+const AUTO_CONNECT_TIMEOUT_MS = 30_000
+
+/**
+ * Set up a one-shot subscription that calls connectNetwork once a network
+ * whose host matches `host` appears in the store. Lives entirely outside the
+ * component lifecycle so it survives the Dialog unmount that happens right
+ * after addNetwork() is called.
+ *
+ * If the network never arrives within AUTO_CONNECT_TIMEOUT_MS the subscription
+ * is silently dropped to avoid a permanent leak.
+ */
+function scheduleAutoConnect(host: string): void {
+  const findId = (nets: Record<number, { id: number; host: string }>) =>
+    Object.values(nets).find((n) => n.host === host)?.id ?? null
+
+  // Fast path: already present in the store right now.
+  const existing = findId(useChat.getState().networks)
+  if (existing != null) {
+    useChat.getState().connectNetwork(existing)
+    return
+  }
+
+  // Deferred path: wait for the server's net:list/net:state reply.
+  let unsub: (() => void) | null = null
+
+  const timer = setTimeout(() => {
+    unsub?.()
+    unsub = null
+  }, AUTO_CONNECT_TIMEOUT_MS)
+
+  unsub = useChat.subscribe((state) => {
+    const id = findId(state.networks)
+    if (id != null) {
+      clearTimeout(timer)
+      unsub?.()
+      unsub = null
+      useChat.getState().connectNetwork(id)
+    }
+  })
+}
+
 export function NetworkDirectory({ onClose }: NetworkDirectoryProps) {
   const [mode, setMode] = useState<Mode>('list')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<CatalogNetwork | null>(null)
   const [nick, setNick] = useState('')
-  // Track a pending auto-connect subscription so we can clean it up on unmount.
-  const unsubRef = useRef<(() => void) | null>(null)
-  useEffect(() => () => unsubRef.current?.(), [])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -40,28 +78,6 @@ export function NetworkDirectory({ onClose }: NetworkDirectoryProps) {
     setMode('nick')
   }
 
-  /** Fire connectNetwork for the network whose host matches `host`, once it exists. */
-  function autoConnect(host: string) {
-    const findId = (nets: Record<number, { id: number; host: string }>) =>
-      Object.values(nets).find((n) => n.host === host)?.id ?? null
-
-    // Already present (re-adding a known host)? Connect immediately.
-    const existing = findId(useChat.getState().networks)
-    if (existing != null) {
-      useChat.getState().connectNetwork(existing)
-      return
-    }
-    // Otherwise wait for the server's net:list/net:state to land it in the store.
-    unsubRef.current = useChat.subscribe((state) => {
-      const id = findId(state.networks)
-      if (id != null) {
-        unsubRef.current?.()
-        unsubRef.current = null
-        useChat.getState().connectNetwork(id)
-      }
-    })
-  }
-
   function handleConnect() {
     if (!selected) return
     const n = nick.trim()
@@ -73,7 +89,7 @@ export function NetworkDirectory({ onClose }: NetworkDirectoryProps) {
       tls: selected.tls,
       nick: n,
     })
-    autoConnect(selected.host)
+    scheduleAutoConnect(selected.host)
     onClose()
   }
 
@@ -144,7 +160,6 @@ export function NetworkDirectory({ onClose }: NetworkDirectoryProps) {
         <span aria-hidden style={{ fontFamily: 'var(--mono)', color: 'var(--green)', fontWeight: 700 }}>/</span>
         <input
           type="search"
-          role="searchbox"
           aria-label="Search networks"
           placeholder="Search networks — name or description"
           value={query}

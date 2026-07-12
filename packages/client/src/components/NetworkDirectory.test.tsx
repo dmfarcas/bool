@@ -62,10 +62,13 @@ describe('NetworkDirectory', () => {
     )
   })
 
-  it('AUTO-CONNECTS: calls connectNetwork once the added network appears in the store', async () => {
+  it('AUTO-CONNECTS: calls connectNetwork once the added network appears in the store — even after the component unmounts', async () => {
     const addNetwork = vi.spyOn(useChat.getState(), 'addNetwork').mockImplementation(() => {})
     const connectNetwork = vi.spyOn(useChat.getState(), 'connectNetwork').mockImplementation(() => {})
-    render(<NetworkDirectory onClose={() => {}} />)
+
+    // onClose is a no-op here; we unmount manually below to simulate the real
+    // Dialog behaviour (the dialog unmounts NetworkDirectory on close).
+    const { unmount } = render(<NetworkDirectory onClose={() => {}} />)
 
     fireEvent.click(screen.getByRole('button', { name: /libera\.chat/i }))
     fireEvent.change(screen.getByLabelText(/nick/i), { target: { value: 'ada' } })
@@ -75,7 +78,12 @@ describe('NetworkDirectory', () => {
     // connect has NOT fired yet — the network id is unknown until the server replies
     expect(connectNetwork).not.toHaveBeenCalled()
 
+    // Simulate the Dialog unmounting NetworkDirectory (the real production flow).
+    // The subscription must survive this unmount — that's the bug being fixed.
+    unmount()
+
     // Simulate the server's net:list reply landing the network in the store
+    // AFTER the component is gone.
     act(() => {
       useChat.setState({
         networks: {
