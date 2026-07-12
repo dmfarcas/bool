@@ -11,13 +11,22 @@ export interface MenuProps {
 
 export function Menu({ open, onClose, trigger, label, children }: MenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
+  // Track whether the menu was previously open so we only restore focus on a
+  // deliberate open→closed transition, not on unmount from an already-closed state.
+  const wasOpen = useRef(false)
 
-  // Focus first item on open; restore focus to trigger on close.
+  // Focus first item on open; restore focus to trigger on deliberate close.
   useEffect(() => {
-    if (!open) return
-    const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')
-    items?.[0]?.focus()
-    return () => trigger.current?.focus()
+    if (open) {
+      wasOpen.current = true
+      const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')
+      items?.[0]?.focus()
+    } else {
+      if (wasOpen.current) {
+        wasOpen.current = false
+        trigger.current?.focus()
+      }
+    }
   }, [open, trigger])
 
   const onKeyDown = useCallback(
