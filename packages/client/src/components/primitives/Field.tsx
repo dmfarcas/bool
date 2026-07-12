@@ -28,13 +28,16 @@ export function Field({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }}>
-      <label
-        htmlFor={inputId}
-        style={{ fontFamily: 'var(--mono)', fontSize: 11, letterSpacing: '0.06em',
-                 textTransform: 'uppercase', color: 'var(--ink-1)' }}
-      >
-        {label}{required && <span aria-hidden style={{ color: 'var(--red)' }}> *</span>}
-      </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <label
+          htmlFor={inputId}
+          style={{ fontFamily: 'var(--mono)', fontSize: 11, letterSpacing: '0.06em',
+                   textTransform: 'uppercase', color: 'var(--ink-1)' }}
+        >
+          {label}
+        </label>
+        {required && <span aria-hidden style={{ color: 'var(--red)', fontFamily: 'var(--mono)', fontSize: 11 }}>*</span>}
+      </div>
       <div style={{ position: 'relative', display: 'flex' }}>
         <input
           id={inputId}
