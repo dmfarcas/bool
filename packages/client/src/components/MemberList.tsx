@@ -1,5 +1,6 @@
 import { useChat } from '../store/chat-store.js'
 import type { NameEntry } from '../store/types.js'
+import { EmptyState } from './primitives/EmptyState.js'
 
 // ---- Nick color hashing (mirrors MessageRow.tsx) ----
 const NICK_PALETTE = [
@@ -123,19 +124,9 @@ export function MemberList() {
       </div>
 
       {names.length === 0 ? (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--ink-3)',
-            fontFamily: 'var(--mono)',
-            fontSize: '12px',
-          }}
-        >
-          {selected == null ? null : 'No members'}
-        </div>
+        selected == null ? null : (
+          <EmptyState title="No one here yet" description="Members appear as they join this channel." />
+        )
       ) : (
         <div className="mem-scroll">
           <MemberGroup
