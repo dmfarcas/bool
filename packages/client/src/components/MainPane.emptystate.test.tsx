@@ -1,0 +1,16 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { useChat } from '../store/chat-store.js'
+import { MainPane } from './MainPane.js'
+
+beforeEach(() => {
+  useChat.setState(useChat.getInitialState?.() ?? {}, true)
+})
+
+describe('MainPane — no target selected', () => {
+  it('renders an EmptyState heading prompting the user to pick a channel', () => {
+    // selected is null in initial state
+    render(<MainPane />)
+    expect(screen.getByRole('heading', { name: /pick a channel/i })).toBeInTheDocument()
+  })
+})

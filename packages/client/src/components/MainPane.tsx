@@ -6,8 +6,14 @@ import { Composer } from './Composer.js'
 import { AppearanceMenu } from './AppearanceMenu.js'
 import { ConnDot } from './ConnDot.js'
 import { TypingLine } from './TypingLine.js'
+import { EmptyState } from './primitives/EmptyState.js'
 
-export function MainPane() {
+export interface MainPaneProps {
+  drawerOpen?: boolean
+  onToggleDrawer?: () => void
+}
+
+export function MainPane({ drawerOpen = false, onToggleDrawer }: MainPaneProps = {}) {
   const selected = useChat((s) => s.selected)
   const targets = useChat((s) => s.targets)
   const send = useChat((s) => s.send)
@@ -43,6 +49,18 @@ export function MainPane() {
   return (
     <main className="main">
       <header className="topbar">
+        {/* Mobile drawer toggle — hidden on wide screens via CSS */}
+        <button
+          type="button"
+          className="tb-btn drawer-toggle"
+          aria-label="Channels"
+          aria-expanded={drawerOpen}
+          onClick={onToggleDrawer}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
         <div className="ch">
           {name != null ? (
             <h1>
@@ -105,9 +123,11 @@ export function MainPane() {
           <Composer onSend={send} placeholder={`Message ${name} · / for commands`} />
         </div>
       ) : (
-        <div className="msgs-empty">
-          <span className="symbol">#</span>
-          <span>Select a channel</span>
+        <div className="msgs-empty-wrap">
+          <EmptyState
+            title="Pick a channel to start chatting"
+            description="Choose a channel or direct message from the sidebar, or press ⌘K to jump anywhere."
+          />
         </div>
       )}
     </main>
