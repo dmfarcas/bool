@@ -131,6 +131,24 @@ pnpm --filter @bool/server db:migrate   # run migrations manually
 The server runs migrations automatically before starting, so a fresh deploy
 needs no manual DB step.
 
+## Self-hosting with Docker
+
+bool runs as a single container with an embedded SQLite database — no external
+services required.
+
+```bash
+git clone <this-repo> bool && cd bool
+docker compose up -d
+```
+
+Open **http://localhost:3030**. The first visit walks you through creating the
+admin account — there is no config file to edit. All data (database + uploads)
+persists in the `bool-data` volume.
+
+To run behind a domain, set `BETTER_AUTH_URL` (and, if serving the API from a
+different origin, `BOOL_TRUSTED_ORIGINS`) in `docker-compose.yml`, then
+`docker compose up -d --build`.
+
 ## 🗺️ Roadmap
 
 Built milestone by milestone, each with its own design spec + plan (see `docs/`).
