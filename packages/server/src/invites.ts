@@ -1,19 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { getDb } from './db.js'
 
-export function ensureInvitesSchema(): void {
-  // Table is created by ensureAppSchema; this is a defensive no-op hook for callers
-  // that want to guarantee the table exists before issuing.
-  getDb().exec(`
-    CREATE TABLE IF NOT EXISTS invites (
-      code TEXT PRIMARY KEY,
-      created_by TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      used_by TEXT,
-      used_at INTEGER
-    );
-  `)
-}
+// The `invites` table is created idempotently by `ensureAppSchema` in schema.ts —
+// there is deliberately no separate schema helper here.
 
 /** Unambiguous base32-ish alphabet (no 0/O/1/I) for human-typeable codes. */
 function makeCode(): string {

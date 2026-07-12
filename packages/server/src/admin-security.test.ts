@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.js'
 import { getDb } from './db.js'
+import { signUpUser } from '../test/signup.js'
 
 let app: FastifyInstance
 
@@ -27,11 +28,7 @@ const uniq = () => `s${Math.floor(performance.now() * 1000) % 1_000_000_000}`
 async function signUp(
   name: string,
 ): Promise<{ cookie: string; userId: string }> {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/auth/sign-up/email',
-    payload: { email: `${name}@example.test`, password: 'password1234', name, username: name },
-  })
+  const res = await signUpUser(app, name)
   expect(res.statusCode).toBeLessThan(400)
   const c = res.headers['set-cookie']
   const cookie = Array.isArray(c) ? c.join('; ') : String(c)
@@ -55,6 +52,10 @@ describe('admin security', () => {
     })
 
     it('returns 403 for a normal (non-admin) user', async () => {
+      // The very first account in a fresh DB is auto-promoted to admin by the
+      // sign-up hook, so seed (and discard) that admin first; the user under
+      // test is then a genuine normal (non-admin) account.
+      await signUp(uniq())
       const name = uniq()
       const { cookie } = await signUp(name)
       const res = await app.inject({
