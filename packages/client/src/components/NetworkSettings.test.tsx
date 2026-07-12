@@ -131,4 +131,16 @@ describe('NetworkSettings', () => {
     expect(screen.getByLabelText(/sasl account/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/sasl password/i)).toBeInTheDocument()
   })
+
+  it('renders a Back button that calls onBack when provided', () => {
+    const onBack = vi.fn()
+    render(<NetworkSettings onClose={() => {}} onBack={onBack} />)
+    fireEvent.click(screen.getByRole('button', { name: /back to directory/i }))
+    expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it('renders no Back button when onBack is absent', () => {
+    render(<NetworkSettings onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: /back to directory/i })).not.toBeInTheDocument()
+  })
 })
