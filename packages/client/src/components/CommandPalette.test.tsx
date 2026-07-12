@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, renderHook, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, renderHook, act, within } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import { useAppearance } from '../theme.js'
 import { THEME_CATALOG } from '../theme-catalog.js'
@@ -230,5 +230,74 @@ describe('usePaletteShortcut', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
     })
     expect(result.current[0]).toBe(false)
+  })
+})
+
+describe('CommandPalette — scope chips filter (WS-6)', () => {
+  it('chips are tabs/buttons and default to All', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    const chips = screen.getByRole('group', { name: /filter scope/i })
+    expect(within(chips).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    // the five scopes exist
+    for (const s of ['All', 'Channels', 'People', 'Actions', 'Commands']) {
+      expect(within(chips).getByRole('button', { name: s })).toBeInTheDocument()
+    }
+  })
+
+  it('selecting the Channels chip hides People (DMs) and Commands', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Channels' }))
+    expect(screen.getByText('#python')).toBeInTheDocument()      // channel kept
+    expect(screen.queryByText('alice')).not.toBeInTheDocument()  // DM hidden
+    expect(screen.queryByText('/topic')).not.toBeInTheDocument() // command hidden
+  })
+
+  it('selecting the People chip shows DMs and hides channels', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'People' }))
+    expect(screen.getByText('alice')).toBeInTheDocument()
+    expect(screen.queryByText('#python')).not.toBeInTheDocument()
+  })
+
+  it('selecting the Commands chip shows every IRC command and hides channels/DMs', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }))
+    expect(screen.getByText('/topic')).toBeInTheDocument()
+    expect(screen.getByText('/kick')).toBeInTheDocument()
+    expect(screen.queryByText('#python')).not.toBeInTheDocument()
+    expect(screen.queryByText('alice')).not.toBeInTheDocument()
+  })
+})
+
+describe('CommandPalette — ARIA combobox (WS-6, W3C APG)', () => {
+  it('input is a combobox wired to the listbox', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    const input = screen.getByRole('combobox')
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+    const listId = input.getAttribute('aria-controls')
+    expect(listId).toBeTruthy()
+    const list = document.getElementById(listId!)
+    expect(list).toHaveAttribute('role', 'listbox')
+  })
+
+  it('result rows are options with ids, and arrows move aria-activedescendant while focus stays in the input', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    const input = screen.getByRole('combobox') as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    const options = screen.getAllByRole('option')
+    expect(options.length).toBeGreaterThan(0)
+    options.forEach((o) => expect(o.id).toBeTruthy())
+    // ArrowDown moves the virtual highlight; DOM focus must NOT leave the input.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(input)
+    const active = input.getAttribute('aria-activedescendant')
+    expect(active).toBeTruthy()
+    expect(document.getElementById(active!)).toHaveAttribute('role', 'option')
   })
 })
