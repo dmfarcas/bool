@@ -15,6 +15,11 @@ export type ParsedCommand =
   | { kind: 'kick'; nick: string; reason?: string }
   | { kind: 'mode'; modes: string; args?: string }
   | { kind: 'list'; filter?: string }
+  | { kind: 'notice'; target: string; text: string }
+  | { kind: 'away'; message?: string }
+  | { kind: 'back' }
+  | { kind: 'invite'; nick: string; channel: string }
+  | { kind: 'names'; channel: string }
   | { kind: 'error'; message: string }
 
 export function normalizeChannel(name: string): string {
@@ -72,6 +77,50 @@ export function parseCommand(input: string, ctx: CommandContext): ParsedCommand 
     }
     case '/list':
       return rest ? { kind: 'list', filter: rest.split(' ')[0] } : { kind: 'list' }
+    case '/notice': {
+      const idx = rest.indexOf(' ')
+      if (idx === -1) return { kind: 'error', message: '/notice needs a target and a message' }
+      return { kind: 'notice', target: rest.slice(0, idx), text: rest.slice(idx + 1).trim() }
+    }
+    case '/away':
+      return rest ? { kind: 'away', message: rest } : { kind: 'away' }
+    case '/back':
+      return { kind: 'back' }
+    case '/invite': {
+      const parts = rest.split(/\s+/).filter(Boolean)
+      const nick = parts[0]
+      if (!nick) return { kind: 'error', message: '/invite needs a nick' }
+      const channel = parts[1]
+        ? normalizeChannel(parts[1])
+        : ctx.isChannel && ctx.activeTarget
+          ? ctx.activeTarget
+          : null
+      if (!channel) return { kind: 'error', message: '/invite needs a channel' }
+      return { kind: 'invite', nick, channel }
+    }
+    case '/names': {
+      const channelErr = needChannel('/names')
+      const channel = rest ? normalizeChannel(rest.split(' ')[0]!) : ctx.activeTarget
+      if (!channel) return channelErr ?? { kind: 'error', message: '/names needs a channel' }
+      if (!rest && channelErr) return channelErr
+      return { kind: 'names', channel }
+    }
+    case '/op':
+    case '/deop':
+    case '/voice':
+    case '/devoice':
+    case '/ban':
+    case '/unban': {
+      const channelErr = needChannel(cmd)
+      if (channelErr) return channelErr
+      const arg = rest.split(' ')[0]
+      if (!arg) return { kind: 'error', message: `${cmd} needs a target` }
+      const flag = {
+        '/op': '+o', '/deop': '-o', '/voice': '+v',
+        '/devoice': '-v', '/ban': '+b', '/unban': '-b',
+      }[cmd]!
+      return { kind: 'mode', modes: flag, args: arg }
+    }
     default:
       return { kind: 'error', message: `Unknown command: ${cmd}` }
   }
