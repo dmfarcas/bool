@@ -71,6 +71,14 @@ export function ensureAppSchema(db: Database.Database): void {
       site_name TEXT,
       fetched_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS invites (
+      code TEXT PRIMARY KEY,
+      created_by TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      used_by TEXT,
+      used_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_invites_creator ON invites(created_by);
   `)
 
   // Idempotent migration: add reply_to column to existing databases.
