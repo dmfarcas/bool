@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bool — Network Directory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg-0:#0a0c0d;--bg-1:#0e1113;--bg-2:#101416;--bg-3:#151a1d;--bg-4:#1b2226;
+  --line:#20282c;--line-2:#2a343a;--ink-0:#e6efe9;--ink-1:#9fb1ab;--ink-2:#63756f;--ink-3:#455049;
+  --green:#39e08b;--green-dim:#1f7a4c;--amber:#ffb454;--cyan:#4fd6e0;--blue:#7aa2f7;--violet:#b48ead;--red:#ff6b6b;
+  --on-accent:#06110b;--scrim:rgba(4,6,7,.68);
+  --radius:12px;--radius-sm:8px;
+  --mono:'JetBrains Mono',ui-monospace,monospace;--sans:'IBM Plex Sans',system-ui,sans-serif;
+}
+[data-theme="light"]{
+  --bg-0:#f4f6f5;--bg-1:#ffffff;--bg-2:#ffffff;--bg-3:#eef1f0;--bg-4:#e4e9e7;
+  --line:#dde3e1;--line-2:#c9d2cf;--ink-0:#0f1a16;--ink-1:#33433d;--ink-2:#5c6b64;--ink-3:#8a978f;
+  --green:#12915a;--green-dim:#9fe0c0;--on-accent:#ffffff;--scrim:rgba(20,30,26,.35);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg-0);color:var(--ink-0);min-height:100vh;-webkit-font-smoothing:antialiased;padding:40px 16px}
+.toggle{position:fixed;top:14px;right:14px;font-family:var(--mono);font-size:11px;color:var(--ink-1);background:var(--bg-3);border:1px solid var(--line-2);border-radius:6px;padding:6px 10px;cursor:pointer;z-index:10}
+.stack{display:flex;flex-direction:column;gap:28px;align-items:center}
+.panel-label{font-family:var(--mono);font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-3);width:min(560px,92vw)}
+
+.card{width:min(560px,92vw);background:var(--bg-2);border:1px solid var(--line-2);border-radius:var(--radius);
+  box-shadow:0 40px 120px -20px rgba(0,0,0,.6);overflow:hidden}
+.card-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;border-bottom:1px solid var(--line)}
+.card-title{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:.02em}
+.card-x{background:none;border:none;color:var(--ink-2);font-family:var(--mono);font-size:16px;cursor:pointer}
+.card-body{padding:16px 18px}
+
+.search{display:flex;align-items:center;gap:10px;background:var(--bg-3);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:9px 12px;margin-bottom:14px}
+.search .pmt{font-family:var(--mono);color:var(--green);font-weight:700}
+.search input{flex:1;background:none;border:none;outline:none;color:var(--ink-0);font-family:var(--sans);font-size:14px}
+.search input::placeholder{color:var(--ink-3)}
+
+.net{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg-3);margin-bottom:8px;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
+.net:hover,.net:focus-visible{border-color:var(--green-dim);outline:none;box-shadow:0 0 0 1px var(--green-dim)}
+.net .mark{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;flex:none;font-family:var(--mono);font-weight:700;font-size:12px;background:var(--bg-4);color:var(--green);border:1px solid var(--line)}
+.net .main{min-width:0;flex:1}
+.net .name{font-size:14px;font-weight:600}
+.net .desc{font-family:var(--sans);font-size:12px;color:var(--ink-2);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.net .tag{font-family:var(--mono);font-size:10px;color:var(--ink-2);background:var(--bg-4);border:1px solid var(--line);border-radius:4px;padding:2px 7px;flex:none}
+
+.advanced{margin-top:6px;text-align:center}
+.advanced button{background:none;border:none;color:var(--ink-1);font-family:var(--mono);font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+/* Empty state */
+.empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:40px 24px;text-align:center}
+.empty h2{font-family:var(--sans);font-size:15px}
+.empty p{font-family:var(--sans);font-size:13px;color:var(--ink-2);max-width:320px}
+.empty .cta{margin-top:8px;font-family:var(--mono);font-size:13px;font-weight:600;padding:8px 16px;border-radius:var(--radius-sm);border:1px solid var(--green);background:var(--green);color:var(--on-accent);cursor:pointer}
+
+/* Nick capture sub-state */
+.nickcap label{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-1);margin-bottom:4px}
+.nickcap input{width:100%;font-family:var(--mono);font-size:13px;color:var(--ink-0);background:var(--bg-3);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:8px 9px;outline:none}
+.nickcap .chosen{font-family:var(--mono);font-size:12px;color:var(--ink-2);margin-bottom:12px}
+.nickcap .chosen b{color:var(--green)}
+.nickcap .row{display:flex;gap:8px;margin-top:14px}
+.btn{font-family:var(--mono);font-size:13px;font-weight:600;padding:8px 16px;border-radius:var(--radius-sm);cursor:pointer}
+.btn-go{border:1px solid var(--green);background:var(--green);color:var(--on-accent)}
+.btn-back{border:1px solid var(--line-2);background:none;color:var(--ink-1)}
+</style>
+</head>
+<body>
+<button class="toggle" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme==='light'?'dark':'light'">theme</button>
+<div class="stack">
+
+  <div class="panel-label">Directory — searchable list, advanced link</div>
+  <div class="card">
+    <div class="card-head"><span class="card-title">Add a network</span><button class="card-x" aria-label="Close">✕</button></div>
+    <div class="card-body">
+      <div class="search"><span class="pmt">/</span><input placeholder="Search networks — name or description" value=""></div>
+      <button class="net"><span class="mark">LC</span><div class="main"><div class="name">Libera.Chat</div><div class="desc">Home of free/open-source software projects</div></div><span class="tag">FOSS</span></button>
+      <button class="net"><span class="mark">OF</span><div class="main"><div class="name">OFTC</div><div class="desc">Open and Free Technology Community</div></div><span class="tag">FOSS</span></button>
+      <button class="net"><span class="mark">RZ</span><div class="main"><div class="name">Rizon</div><div class="desc">General chat, anime and gaming communities</div></div><span class="tag">Community</span></button>
+      <button class="net"><span class="mark">SN</span><div class="main"><div class="name">Snoonet</div><div class="desc">Reddit-affiliated general network</div></div><span class="tag">Community</span></button>
+      <div class="advanced"><button>Advanced / custom server →</button></div>
+    </div>
+  </div>
+
+  <div class="panel-label">Nick capture — after selecting a network</div>
+  <div class="card">
+    <div class="card-head"><span class="card-title">Join Libera.Chat</span><button class="card-x" aria-label="Close">✕</button></div>
+    <div class="card-body nickcap">
+      <div class="chosen">Connecting to <b>irc.libera.chat:6697</b> over TLS</div>
+      <label for="m-nick">Choose a nick</label>
+      <input id="m-nick" placeholder="yournick" value="">
+      <div class="row">
+        <button class="btn btn-go">Connect</button>
+        <button class="btn btn-back">← Back</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-label">Empty state — no networks configured yet</div>
+  <div class="card">
+    <div class="card-head"><span class="card-title">Add a network</span><button class="card-x" aria-label="Close">✕</button></div>
+    <div class="card-body">
+      <div class="empty">
+        <h2>No networks yet</h2>
+        <p>Pick a network from the directory and choose a nick — bool connects you automatically.</p>
+        <button class="cta">Browse the directory</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
