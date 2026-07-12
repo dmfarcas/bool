@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import type { StoredMsg } from '@bool/shared'
 import { useChat } from '../store/chat-store.js'
 import { MessageRow } from './MessageRow.js'
+import { LiveLog } from './primitives/LiveLog.js'
+import { EmptyState } from './primitives/EmptyState.js'
+import { HistorySkeleton } from './HistorySkeleton.js'
 
 export function MessageList() {
   const selected = useChat((s) => s.selected)
@@ -15,6 +18,7 @@ export function MessageList() {
   const prevSelected = useRef<string | null>(null)
   // Debounce timer for marking read on incoming messages
   const markReadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [loadingHistory, setLoadingHistory] = useState(false)
 
   // When selected target changes: load history + mark read immediately (no debounce)
   useEffect(() => {
@@ -43,6 +47,18 @@ export function MessageList() {
     }
   }, [msgs.length, selected, markRead])
 
+  // Show history skeleton when a target is selected and we have zero messages (loading)
+  useEffect(() => {
+    if (!selected) return
+    if (msgs.length === 0) {
+      setLoadingHistory(true)
+      const id = setTimeout(() => setLoadingHistory(false), 4000) // settle: empty channel, not loading
+      return () => clearTimeout(id)
+    }
+    setLoadingHistory(false)
+    return
+  }, [selected, msgs.length])
+
   if (!selected) return null
 
   function renderRow(index: number) {
@@ -58,50 +74,49 @@ export function MessageList() {
     return <MessageRow key={msg.id} msg={msg} grouped={grouped} />
   }
 
+  if (msgs.length === 0 && loadingHistory) {
+    return <div className="msgs-empty-wrap"><HistorySkeleton /></div>
+  }
+
   if (msgs.length === 0) {
     return (
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--ink-3)',
-          fontFamily: 'var(--mono)',
-          fontSize: '13px',
-        }}
-      >
-        No messages yet
+      <div className="msgs-empty-wrap">
+        <EmptyState
+          title="No messages yet"
+          description="Be the first to say something — messages you send appear here instantly."
+        />
       </div>
     )
   }
 
   return (
-    <Virtuoso
-      key={selected}
-      ref={virtuosoRef}
-      style={{ flex: 1, overflowY: 'auto' }}
-      className="msgs"
-      totalCount={msgs.length}
-      itemContent={renderRow}
-      followOutput="smooth"
-      alignToBottom
-      atTopStateChange={(atTop) => {
-        if (atTop && selected) {
-          loadHistory(selected)
-        }
-      }}
-      components={{
-        // Scroll container padding
-        List: ({ style, children, ...props }) => (
-          <div
-            style={{ ...style, padding: '10px 0 4px' }}
-            {...props}
-          >
-            {children}
-          </div>
-        ),
-      }}
-    />
+    <LiveLog label="Messages">
+      <Virtuoso
+        key={selected}
+        ref={virtuosoRef}
+        style={{ flex: 1, overflowY: 'auto' }}
+        className="msgs"
+        totalCount={msgs.length}
+        itemContent={renderRow}
+        followOutput="smooth"
+        alignToBottom
+        atTopStateChange={(atTop) => {
+          if (atTop && selected) {
+            loadHistory(selected)
+          }
+        }}
+        components={{
+          // Scroll container padding
+          List: ({ style, children, ...props }) => (
+            <div
+              style={{ ...style, padding: '10px 0 4px' }}
+              {...props}
+            >
+              {children}
+            </div>
+          ),
+        }}
+      />
+    </LiveLog>
   )
 }

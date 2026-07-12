@@ -5,6 +5,69 @@
    Uses CSS variables from tokens.css — no hardcoded colors.
    ============================================================ */
 
+/* ===========================================================================
+   Live-log wrapper — keeps Virtuoso height behavior intact inside role=log.
+   =========================================================================== */
+[role="log"] { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+/* ===========================================================================
+   Empty state wrapper — centers EmptyState in the message pane.
+   =========================================================================== */
+.msgs-empty-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
+
+/* ===========================================================================
+   History-loading skeleton.
+   =========================================================================== */
+.skel { display: flex; flex-direction: column; gap: var(--group-gap); padding: 10px 16px; }
+.skel-row { display: grid; grid-template-columns: 52px 1fr; gap: 0 10px; align-items: center; }
+.skel-gutter, .skel-line {
+  height: var(--msg-fs);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-3), var(--bg-4), var(--bg-3));
+  background-size: 200% 100%;
+  animation: skel-shimmer 1.4s ease-in-out infinite;
+}
+.skel-gutter { width: 34px; justify-self: end; }
+@keyframes skel-shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .skel-gutter, .skel-line { animation: none; background: var(--bg-3); }
+}
+
+/* ===========================================================================
+   Connection error / reconnecting banner.
+   =========================================================================== */
+.conn-banner {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: 10px; max-width: min(600px, 90vw);
+  padding: 8px 14px; border-radius: var(--radius);
+  background: var(--bg-3); font-family: var(--mono); font-size: 12px;
+  box-shadow: 0 4px 20px -4px var(--shadow-overlay, rgba(0,0,0,0.5));
+}
+.conn-banner.error { border: 1px solid var(--red); color: var(--red); }
+.conn-banner.warn { border: 1px solid var(--amber); color: var(--amber); }
+.conn-banner-text { flex: 1; }
+.conn-banner-dismiss {
+  min-width: 24px; min-height: 24px; background: none; border: none;
+  color: var(--ink-2); cursor: pointer; font-family: var(--mono); font-size: 13px; line-height: 1;
+}
+.conn-banner-icon { font-size: 13px; }
+
+/* ===========================================================================
+   Mobile drawer toggle — hidden on wide screens (sidebar always present).
+   Shown at narrow widths via the responsive block in base.css.
+   =========================================================================== */
+.drawer-toggle { display: none; }
+
+/* ===========================================================================
+   Touch target enlargement on coarse pointers (44px).
+   =========================================================================== */
+@media (pointer: coarse) {
+  .net-btn { width: 44px; height: 44px; }
+  .chan { min-height: 44px; }
+  .tb-btn, .drawer-toggle, .conn-banner-dismiss, .grp-add { min-width: 44px; min-height: 44px; }
+  .mem { min-height: 44px; }
+}
+
 /* ---- Network rail ---- */
 .rail {
   background: var(--bg-1);
