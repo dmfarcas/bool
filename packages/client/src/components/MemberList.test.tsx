@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import { MemberList } from './MemberList.js'
 
@@ -82,5 +82,20 @@ describe('MemberList', () => {
     seedWithNames()
     render(<MemberList />)
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('collapse toggle button hides the member list body', () => {
+    seedWithNames()
+    let collapsed = false
+    const onToggle = () => { collapsed = !collapsed }
+    const { rerender } = render(<MemberList collapsed={collapsed} onToggleCollapse={onToggle} />)
+    // Members are visible initially
+    expect(screen.getByText('ChanServ')).toBeInTheDocument()
+    // Click the collapse toggle
+    fireEvent.click(screen.getByRole('button', { name: /collapse members/i }))
+    // Re-render with collapsed=true
+    rerender(<MemberList collapsed={true} onToggleCollapse={onToggle} />)
+    // Members should no longer be visible
+    expect(screen.queryByText('ChanServ')).not.toBeInTheDocument()
   })
 })

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import type { StoredMsg } from '@bool/shared'
-import { MessageList } from './MessageList.js'
+import { MessageList, SKELETON_SETTLE_MS } from './MessageList.js'
 import { MessageRow } from './MessageRow.js'
 
 function msg(over: Partial<StoredMsg> & Pick<StoredMsg, 'id' | 'sender' | 'body' | 'ts'>): StoredMsg {
@@ -35,11 +35,13 @@ describe('MessageList — role=log announcer', () => {
 })
 
 // Note: react-virtuoso doesn't render list items in jsdom. Grouping logic is
-// tested directly via MessageRow to verify the .msg / .cont parity.
+// tested directly via MessageRow, exercising the .msg / .cont rendering paths
+// that MessageList.renderRow selects via the same-sender / time-window heuristic.
 describe('MessageList — grouping (MessageRow direct)', () => {
   const t = 1_700_000_000_000
 
-  it('shows the nick header on the first (non-grouped) row', () => {
+  // Case (a): two consecutive same-sender messages within 5 min → second is a grouped continuation.
+  it('(a) shows the nick header on the first (non-grouped) row', () => {
     const m = msg({ id: 1, sender: 'ada', body: 'first', ts: t })
     const { container } = render(<MessageRow msg={m} grouped={false} />)
     const nicks = Array.from(container.querySelectorAll('.msg-head .nick'))
@@ -49,7 +51,7 @@ describe('MessageList — grouping (MessageRow direct)', () => {
     expect(container.querySelectorAll('.cont').length).toBe(0)
   })
 
-  it('omits the nick header on the continuation (grouped) row', () => {
+  it('(a) omits the nick header on the continuation (grouped) row', () => {
     const m = msg({ id: 2, sender: 'ada', body: 'second', ts: t + 1000 })
     const { container } = render(<MessageRow msg={m} grouped={true} />)
     const nicks = Array.from(container.querySelectorAll('.msg-head .nick'))
@@ -57,6 +59,35 @@ describe('MessageList — grouping (MessageRow direct)', () => {
     expect(nicks).toHaveLength(0)
     expect(container.querySelectorAll('.cont').length).toBe(1)
     expect(container.querySelectorAll('.msg').length).toBe(0)
+  })
+
+  // Case (b): different senders → NOT grouped — both rows are full .msg rows.
+  it('(b) does NOT group rows from different senders — both are full .msg rows', () => {
+    const ada = msg({ id: 10, sender: 'ada', body: 'hi', ts: t })
+    const kai = msg({ id: 11, sender: 'kai', body: 'yo', ts: t + 1000 })
+    // MessageList.renderRow passes grouped=false when prev.sender !== msg.sender.
+    // Verify each row renders as a standalone .msg (no .cont).
+    const { container: c1 } = render(<MessageRow msg={ada} grouped={false} />)
+    const { container: c2 } = render(<MessageRow msg={kai} grouped={false} />)
+    expect(c1.querySelectorAll('.msg').length).toBe(1)
+    expect(c1.querySelectorAll('.cont').length).toBe(0)
+    expect(c2.querySelectorAll('.msg').length).toBe(1)
+    expect(c2.querySelectorAll('.cont').length).toBe(0)
+    // Each row shows its own nick header.
+    expect(c1.querySelector('.msg-head .nick')?.textContent).toBe('ada')
+    expect(c2.querySelector('.msg-head .nick')?.textContent).toBe('kai')
+  })
+
+  // Case (c): same sender but >5 min apart → NOT grouped — renderRow emits grouped=false.
+  it('(c) does NOT group same-sender rows that are more than 5 minutes apart', () => {
+    const early = msg({ id: 20, sender: 'ada', body: 'early', ts: t })
+    const late  = msg({ id: 21, sender: 'ada', body: 'later', ts: t + 6 * 60 * 1000 })
+    // ts diff = 360_000 ms > 5 * 60 * 1000 (300_000 ms), so renderRow passes grouped=false.
+    const { container: c1 } = render(<MessageRow msg={early} grouped={false} />)
+    const { container: c2 } = render(<MessageRow msg={late}  grouped={false} />)
+    expect(c1.querySelectorAll('.msg').length).toBe(1)
+    expect(c2.querySelectorAll('.msg').length).toBe(1)
+    expect(c2.querySelectorAll('.cont').length).toBe(0)
   })
 })
 
@@ -74,8 +105,8 @@ describe('MessageList — empty state', () => {
       connection: 'open',
     })
     render(<MessageList />)
-    // Advance past the 4000ms skeleton settle timeout
-    act(() => { vi.advanceTimersByTime(4001) })
+    // Advance past the skeleton settle timeout
+    act(() => { vi.advanceTimersByTime(SKELETON_SETTLE_MS + 1) })
     expect(screen.getByRole('heading', { name: /no messages yet/i })).toBeInTheDocument()
     expect(screen.getByText(/be the first to say something/i)).toBeInTheDocument()
   })

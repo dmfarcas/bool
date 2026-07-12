@@ -7,6 +7,7 @@ export function ConnectionBanner() {
   const [dismissed, setDismissed] = useState<typeof lastError>(null)
 
   const showError = lastError && lastError !== dismissed
+  // The reconnecting (warn) banner is intentionally non-dismissible — it auto-clears when the connection reopens.
   const showReconnecting = connection === 'closed' && !showError
   if (!showError && !showReconnecting) return null
 

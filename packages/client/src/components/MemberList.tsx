@@ -87,7 +87,12 @@ function MemberGroup({ label, members, sigil, sigilColor }: MemberGroupProps) {
   )
 }
 
-export function MemberList() {
+interface MemberListProps {
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+}
+
+export function MemberList({ collapsed = false, onToggleCollapse }: MemberListProps = {}) {
   const selected = useChat((s) => s.selected)
   const targets = useChat((s) => s.targets)
 
@@ -118,12 +123,28 @@ export function MemberList() {
         }}
       >
         <span>Members</span>
-        {totalCount > 0 && (
-          <b style={{ color: 'var(--green)', fontFamily: 'var(--mono)' }}>{totalCount}</b>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {totalCount > 0 && (
+            <b style={{ color: 'var(--green)', fontFamily: 'var(--mono)' }}>{totalCount}</b>
+          )}
+          <button
+            type="button"
+            className="members-collapse-btn"
+            aria-label={collapsed ? 'Expand members' : 'Collapse members'}
+            aria-expanded={!collapsed}
+            onClick={onToggleCollapse}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-2)', padding: '2px 4px', minWidth: 24, minHeight: 24 }}
+          >
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              {collapsed
+                ? <path d="M9 18l6-6-6-6" />
+                : <path d="M15 18l-6-6 6-6" />}
+            </svg>
+          </button>
+        </div>
       </div>
 
-      {names.length === 0 ? (
+      {!collapsed && (names.length === 0 ? (
         selected == null ? null : (
           <EmptyState title="No one here yet" description="Members appear as they join this channel." />
         )
@@ -146,7 +167,7 @@ export function MemberList() {
             members={regular}
           />
         </div>
-      )}
+      ))}
     </>
   )
 }

@@ -7,6 +7,10 @@ import { LiveLog } from './primitives/LiveLog.js'
 import { EmptyState } from './primitives/EmptyState.js'
 import { HistorySkeleton } from './HistorySkeleton.js'
 
+/** Heuristic settle time (ms) for detecting an empty channel vs. one still loading history.
+ * Replace with a real `loadingHistory` store flag when the store exposes one. */
+export const SKELETON_SETTLE_MS = 4000
+
 export function MessageList() {
   const selected = useChat((s) => s.selected)
   const messages = useChat((s) => s.messages)
@@ -52,7 +56,7 @@ export function MessageList() {
     if (!selected) return
     if (msgs.length === 0) {
       setLoadingHistory(true)
-      const id = setTimeout(() => setLoadingHistory(false), 4000) // settle: empty channel, not loading
+      const id = setTimeout(() => setLoadingHistory(false), SKELETON_SETTLE_MS)
       return () => clearTimeout(id)
     }
     setLoadingHistory(false)

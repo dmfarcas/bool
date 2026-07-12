@@ -79,7 +79,7 @@ body {
   .app.drawer-open > .rail,
   .app.drawer-open > .side { transform: none; box-shadow: 0 0 40px -4px var(--shadow-overlay, rgba(0,0,0,.6)); }
   .app.drawer-open::after {
-    content: ""; position: fixed; inset: 0; z-index: 850; background: rgba(0,0,0,.45);
+    content: ""; position: fixed; inset: 0; z-index: 850; background: var(--shadow-overlay, rgba(0,0,0,.45));
   }
   .drawer-toggle { display: inline-flex; }
 }

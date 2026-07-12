@@ -44,6 +44,7 @@ export function AppShell() {
   const [searchOpen, closeSearch] = useSearchShortcut()
   const [networkSettingsOpen, setNetworkSettingsOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [membersCollapsed, setMembersCollapsed] = useState(false)
 
   const openNetworkSettings = useCallback(() => setNetworkSettingsOpen(true), [])
   const closeNetworkSettings = useCallback(() => setNetworkSettingsOpen(false), [])
@@ -56,6 +57,7 @@ export function AppShell() {
   }, [selected])
 
   const onToggleDrawer = useCallback(() => setDrawerOpen((v) => !v), [])
+  const onToggleMembers = useCallback(() => setMembersCollapsed((v) => !v), [])
 
   return (
     <div className={`app${drawerOpen ? ' drawer-open' : ''}`}>
@@ -80,8 +82,8 @@ export function AppShell() {
       <MainPane drawerOpen={drawerOpen} onToggleDrawer={onToggleDrawer} />
 
       {/* Right member pane */}
-      <aside className="members" aria-label="Members">
-        <MemberList />
+      <aside className={`members${membersCollapsed ? ' members-collapsed' : ''}`} aria-label="Members">
+        <MemberList collapsed={membersCollapsed} onToggleCollapse={onToggleMembers} />
       </aside>
     </div>
   )
