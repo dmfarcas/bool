@@ -1,0 +1,106 @@
+<!-- design/onboarding-auth.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>bool — Onboarding &amp; Auth (Direction A)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --bg-0:#0a0c0d;--bg-1:#0e1113;--bg-2:#101416;--bg-3:#151a1d;--bg-4:#1b2226;
+  --line:#20282c;--line-2:#2a343a;--ink-0:#e6efe9;--ink-1:#9fb1ab;--ink-2:#63756f;--ink-3:#455049;
+  --green:#39e08b;--green-dim:#1f7a4c;--amber:#ffb454;--red:#ff6b6b;--on-accent:#0a0c0d;
+  --mono:'JetBrains Mono',ui-monospace,monospace;--sans:'IBM Plex Sans',system-ui,sans-serif;
+  --radius:6px;--radius-sm:4px;
+}
+[data-theme="light"]{
+  --bg-0:#ffffff;--bg-1:#f4f6f5;--bg-2:#eef1f0;--bg-3:#eaeeec;--bg-4:#dfe5e2;
+  --line:#d5dcd8;--line-2:#c3ccc7;--ink-0:#141a18;--ink-1:#3a453f;--ink-2:#6a756f;--ink-3:#94a099;
+  --green:#0f9d58;--green-dim:#0b7a44;--amber:#c47f00;--red:#c53030;--on-accent:#ffffff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg-0);color:var(--ink-0);min-height:100vh;padding:40px 20px;-webkit-font-smoothing:antialiased}
+.toggle{position:fixed;top:16px;right:16px;font-family:var(--mono);font-size:11px;color:var(--ink-1);background:var(--bg-3);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:6px 10px;cursor:pointer}
+.wrap{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;align-items:flex-start;max-width:1200px;margin:0 auto}
+.card{width:380px;background:var(--bg-1);border:1px solid var(--line-2);border-radius:14px;padding:28px 26px;box-shadow:0 30px 80px -30px rgba(0,0,0,.7)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.brand .logo{font-family:var(--mono);font-weight:700;font-size:22px;color:var(--green)}
+.brand .logo b{color:var(--ink-0)}
+.sub{font-size:13px;color:var(--ink-2);margin-bottom:22px}
+.steps{display:flex;gap:6px;margin-bottom:20px}
+.dot{height:4px;flex:1;border-radius:2px;background:var(--line-2)}
+.dot.on{background:var(--green)}
+label{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-1);margin-bottom:4px}
+.fld{margin-bottom:14px}
+.inp{position:relative;display:flex}
+input{flex:1;width:100%;font-family:var(--mono);font-size:13px;color:var(--ink-0);background:var(--bg-3);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:8px 9px;outline:none}
+input:focus{border-color:var(--green)}
+input.bad{border-color:var(--red)}
+.reveal{position:absolute;right:6px;top:0;bottom:0;background:none;border:none;color:var(--ink-2);cursor:pointer;font-family:var(--mono);font-size:12px}
+.err{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--red);margin-top:5px}
+.rules{font-family:var(--mono);font-size:11px;color:var(--ink-2);margin:2px 0 14px;display:flex;flex-direction:column;gap:2px}
+.rules .ok{color:var(--green)}
+.btn{width:100%;font-family:var(--mono);font-size:13px;font-weight:600;padding:10px 16px;border-radius:var(--radius-sm);border:1px solid var(--green);background:var(--green);color:var(--on-accent);cursor:pointer;margin-top:6px}
+.btn.ghost{background:none;color:var(--ink-1);border-color:var(--line-2);margin-top:12px}
+.switch{text-align:center;font-size:12px;color:var(--ink-2);margin-top:14px}
+.switch a{color:var(--green);text-decoration:none}
+.vibes{display:flex;flex-direction:column;gap:10px;margin-bottom:8px}
+.vibe{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--line-2);border-radius:var(--radius);cursor:pointer;background:var(--bg-2)}
+.vibe.sel{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.vibe .swatch{display:flex;gap:3px}
+.vibe .swatch span{width:14px;height:26px;border-radius:3px;border:1px solid rgba(0,0,0,.2)}
+.vibe .vt{font-weight:600;font-size:14px}
+.vibe .vs{font-family:var(--mono);font-size:11px;color:var(--ink-2)}
+h1{font-size:17px;font-weight:600;margin-bottom:4px}
+</style>
+</head>
+<body data-theme="dark">
+<button class="toggle" onclick="document.body.setAttribute('data-theme', document.body.getAttribute('data-theme')==='light'?'dark':'light')">toggle light</button>
+<div class="wrap">
+
+  <!-- (1) First-run setup wizard -->
+  <section class="card" aria-label="First-run setup">
+    <div class="brand"><span class="logo">bool<b>_</b></span></div>
+    <div class="sub">Welcome. Create the admin account — no config files.</div>
+    <div class="steps"><div class="dot on"></div><div class="dot"></div></div>
+    <h1>Create your admin account</h1>
+    <div class="fld"><label>Username</label><div class="inp"><input value="ada" /></div></div>
+    <div class="fld"><label>Email</label><div class="inp"><input value="ada@example.com" /></div></div>
+    <div class="fld"><label>Password</label><div class="inp"><input type="password" value="correcthorse" /><button class="reveal">Show</button></div>
+      <div class="rules"><span class="ok">✓ At least 8 characters</span><span>• Not your username</span></div>
+    </div>
+    <button class="btn">Create admin &amp; continue</button>
+  </section>
+
+  <!-- (2) Sign-in / register card -->
+  <section class="card" aria-label="Sign in">
+    <div class="brand"><span class="logo">bool<b>_</b></span></div>
+    <div class="sub">Sign in to your server.</div>
+    <div class="fld"><label>Username</label><div class="inp"><input value="kai" /></div></div>
+    <div class="fld"><label>Invite code</label><div class="inp"><input class="bad" value="XY" /></div>
+      <div class="err"><span aria-hidden="true">⚠</span>Invite code looks incomplete</div>
+    </div>
+    <div class="fld"><label>Password</label><div class="inp"><input type="password" value="hunter2hunter" /><button class="reveal">Show</button></div></div>
+    <button class="btn">Sign in</button>
+    <div class="switch">Have an invite? <a href="#">Create an account</a></div>
+  </section>
+
+  <!-- (3) Pick-your-vibe theme step -->
+  <section class="card" aria-label="Pick your vibe">
+    <div class="brand"><span class="logo">bool<b>_</b></span></div>
+    <div class="sub">Pick your vibe — you can change this anytime.</div>
+    <div class="steps"><div class="dot on"></div><div class="dot on"></div></div>
+    <div class="vibes">
+      <div class="vibe sel"><div class="swatch"><span style="background:#0b0b16"></span><span style="background:#181733"></span><span style="background:#a6f065"></span><span style="background:#8b7dff"></span></div><div><div class="vt">Friendly</div><div class="vs">Aurora · warm &amp; welcoming</div></div></div>
+      <div class="vibe"><div class="swatch"><span style="background:#0a0c0d"></span><span style="background:#151a1d"></span><span style="background:#39e08b"></span><span style="background:#ffb454"></span></div><div><div class="vt">Terminal</div><div class="vs">for the IRC natives</div></div></div>
+      <div class="vibe"><div class="swatch"><span style="background:#17130f"></span><span style="background:#231d17"></span><span style="background:#a3c48f"></span><span style="background:#e8a76b"></span></div><div><div class="vt">Editorial</div><div class="vs">calm &amp; readable</div></div></div>
+    </div>
+    <button class="btn">Enter bool</button>
+  </section>
+
+</div>
+</body>
+</html>
