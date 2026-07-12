@@ -301,3 +301,43 @@ describe('CommandPalette — ARIA combobox (WS-6, W3C APG)', () => {
     expect(document.getElementById(active!)).toHaveAttribute('role', 'option')
   })
 })
+
+describe('CommandPalette — IRC commands are runnable (WS-6)', () => {
+  it('renders a Commands group listing every catalog command with its syntax hint', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    expect(screen.getByText('/topic')).toBeInTheDocument()
+    expect(screen.getByText('/topic <text>')).toBeInTheDocument() // inline arg hint
+    expect(screen.getByText('/whois')).toBeInTheDocument()
+  })
+
+  it('running /names dispatches store.names for the active channel and closes', () => {
+    seedStore()
+    // make #python the active channel
+    useChat.getState().select(targetKey(1, '#python'))
+    const namesSpy = vi.spyOn(useChat.getState(), 'names').mockImplementation(() => {})
+    const onClose = vi.fn()
+    render(<CommandPalette open onClose={onClose} />)
+    fireEvent.click(screen.getByText('/names'))
+    expect(namesSpy).toHaveBeenCalledWith(1, '#python')
+    expect(onClose).toHaveBeenCalled()
+    namesSpy.mockRestore()
+  })
+
+  it('running /topic (needs an argument) prefills the input rather than dispatching', () => {
+    seedStore()
+    useChat.getState().select(targetKey(1, '#python'))
+    render(<CommandPalette open onClose={() => {}} />)
+    fireEvent.click(screen.getByText('/topic'))
+    const input = screen.getByRole('combobox') as HTMLInputElement
+    expect(input.value).toBe('/topic ')
+  })
+
+  it('teaches the palette shortcut inline on an action row via Kbd', () => {
+    seedStore()
+    render(<CommandPalette open onClose={() => {}} />)
+    // Search row carries the ⌘⇧F hint rendered inside <kbd> elements (WS-0 Kbd)
+    const kbds = screen.getAllByText((_t, el) => el?.tagName.toLowerCase() === 'kbd')
+    expect(kbds.length).toBeGreaterThan(0)
+  })
+})
