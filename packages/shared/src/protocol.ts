@@ -25,7 +25,7 @@ export const netDisconnectSchema = z.object({ type: z.literal('net:disconnect'),
 export const netListReqSchema = z.object({ type: z.literal('net:list') })
 export const chanJoinSchema = z.object({ type: z.literal('chan:join'), networkId: z.number().int(), channel: z.string() })
 export const chanPartSchema = z.object({ type: z.literal('chan:part'), networkId: z.number().int(), channel: z.string() })
-export const chatSendSchema = z.object({ type: z.literal('chat:send'), networkId: z.number().int(), target: z.string(), text: z.string(), replyTo: z.string().optional(), action: z.boolean().optional() })
+export const chatSendSchema = z.object({ type: z.literal('chat:send'), networkId: z.number().int(), target: z.string(), text: z.string(), replyTo: z.string().optional(), action: z.boolean().optional(), notice: z.boolean().optional() })
 export const userNickSchema = z.object({ type: z.literal('user:nick'), networkId: z.number().int(), nick: z.string() })
 export const chanTopicSetSchema = z.object({ type: z.literal('chan:topic:set'), networkId: z.number().int(), channel: z.string(), topic: z.string() })
 export const chanKickSchema = z.object({ type: z.literal('chan:kick'), networkId: z.number().int(), channel: z.string(), nick: z.string(), reason: z.string().optional() })
@@ -48,6 +48,11 @@ export const historyRequestSchema = z.object({
 export const readSetSchema = z.object({ type: z.literal('read:set'), networkId: z.number().int(), target: z.string(), ts: z.number() })
 export const readListReqSchema = z.object({ type: z.literal('read:list') })
 
+// --- WS-6: new client->server messages ---
+export const userAwaySchema = z.object({ type: z.literal('user:away'), networkId: z.number().int(), message: z.string().optional() })
+export const userInviteSchema = z.object({ type: z.literal('user:invite'), networkId: z.number().int(), nick: z.string(), channel: z.string() })
+export const chanNamesReqSchema = z.object({ type: z.literal('chan:names:req'), networkId: z.number().int(), channel: z.string() })
+
 export const clientMessageSchema = z.discriminatedUnion('type', [
   helloSchema, pingSchema,
   netAddSchema, netRemoveSchema, netConnectSchema, netDisconnectSchema, netListReqSchema,
@@ -55,6 +60,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   readSetSchema, readListReqSchema,
   typingSetSchema, reactAddSchema, reactRemoveSchema,
   userNickSchema, chanTopicSetSchema, chanKickSchema, chanModeSchema, userWhoisSchema, chanListSchema,
+  userAwaySchema, userInviteSchema, chanNamesReqSchema,
 ])
 export type ClientMessage = z.infer<typeof clientMessageSchema>
 

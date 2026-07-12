@@ -407,6 +407,22 @@ function createActions(
       _send?.({ type: 'chan:list', networkId, ...(filter ? { filter } : {}) })
     },
 
+    notice(networkId: number, target: string, text: string) {
+      _send?.({ type: 'chat:send', networkId, target, text, notice: true })
+    },
+
+    setAway(networkId: number, message?: string) {
+      _send?.({ type: 'user:away', networkId, ...(message ? { message } : {}) })
+    },
+
+    invite(networkId: number, nick: string, channel: string) {
+      _send?.({ type: 'user:invite', networkId, nick, channel })
+    },
+
+    names(networkId: number, channel: string) {
+      _send?.({ type: 'chan:names:req', networkId, channel })
+    },
+
     messageUser(networkId: number, nick: string, text: string) {
       const key = targetKey(networkId, nick)
       set((state) => ({

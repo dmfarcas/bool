@@ -284,3 +284,39 @@ describe('chat store', () => {
     expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chat:send', networkId: 1, target: 'bob', text: 'hey' }))
   })
 })
+
+describe('chat-store — WS-6 command actions', () => {
+  it('notice() sends a chat:send with notice=true', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().notice(1, 'ada', 'heads up')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chat:send', networkId: 1, target: 'ada', text: 'heads up', notice: true }))
+  })
+
+  it('setAway() sends user:away with the message; empty clears it', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().setAway(1, 'brb')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'user:away', networkId: 1, message: 'brb' }))
+    useChat.getState().setAway(1)
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'user:away', networkId: 1 }))
+  })
+
+  it('invite() sends user:invite', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().invite(1, 'ada', '#dev')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'user:invite', networkId: 1, nick: 'ada', channel: '#dev' }))
+  })
+
+  it('names() requests the member list', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().names(1, '#dev')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:names:req', networkId: 1, channel: '#dev' }))
+  })
+})

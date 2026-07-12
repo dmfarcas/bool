@@ -101,6 +101,14 @@ export interface ChatActions {
   listChannels(networkId: number, filter?: string): void
   /** Create/select a PM with `nick` on `networkId` and send `text`. */
   messageUser(networkId: number, nick: string, text: string): void
+  /** Send a NOTICE to `target` (uses chat:send with notice flag). */
+  notice(networkId: number, target: string, text: string): void
+  /** Set away status with an optional message (omit message to clear). */
+  setAway(networkId: number, message?: string): void
+  /** Invite `nick` to `channel` on `networkId`. */
+  invite(networkId: number, nick: string, channel: string): void
+  /** Request the member list for `channel` on `networkId`. */
+  names(networkId: number, channel: string): void
 }
 
 export type ChatStore = ChatState & ChatActions
