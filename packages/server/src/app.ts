@@ -9,6 +9,7 @@ import { registerStatic } from './static.js'
 import { registerAuth } from './auth-routes.js'
 import { registerPush } from './push-routes.js'
 import { registerMedia } from './media-routes.js'
+import { registerSetup } from './setup-routes.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const clientDist = join(here, '../../client/dist')
@@ -33,6 +34,10 @@ export function buildApp(): FastifyInstance {
 
   app.register(async (instance) => {
     await registerMedia(instance)
+  })
+
+  app.register(async (instance) => {
+    await registerSetup(instance)
   })
 
   if (existsSync(join(clientDist, 'index.html'))) {

@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.js'
 import { ircManager } from './irc/singleton.js'
 import type { IrcClientLike } from './irc/connection.js'
+import { signUpUser } from '../test/signup.js'
 
 let app: FastifyInstance
 let base: string
@@ -56,11 +57,7 @@ afterAll(async () => {
 
 async function signUpCookie(): Promise<string> {
   const name = 'rich' + randomUUID().slice(0, 8)
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/auth/sign-up/email',
-    payload: { email: `${name}@example.test`, password: 'password1234', name, username: name },
-  })
+  const res = await signUpUser(app, name)
   const c = res.headers['set-cookie']
   return Array.isArray(c) ? c.join('; ') : String(c)
 }
