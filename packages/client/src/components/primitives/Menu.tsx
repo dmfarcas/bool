@@ -4,7 +4,7 @@ import { useEffect, useRef, useCallback } from 'react'
 export interface MenuProps {
   open: boolean
   onClose: () => void
-  trigger: React.RefObject<HTMLElement>
+  trigger: React.RefObject<HTMLElement | null>
   label: string
   children: React.ReactNode
 }
