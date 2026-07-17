@@ -1862,15 +1862,138 @@ git commit -m "polish: ## sigils, hover reactions, human connection copy, nickna
 
 ---
 
+### Task 15: Message-surface mock parity — day bars, join/part lines, inline mentions, code blocks
+
+**Target:** `design/direction-a/index.html` (the committed Direction-A mock). Verified gaps: `.daybar` day dividers, `.sys`/join-part system lines, `.mention-inline` chip + `.self-mention` row tint, ``` code blocks with `.code-h` language header. Verified already-done (do NOT rebuild): mIRC colors (`IrcBody`), replies (`ReplyContext`), reactions, typing, link-preview card, slash autocomplete.
+
+**Files:**
+- Modify: `packages/client/src/components/MessageList.tsx` (day dividers; render system lines)
+- Modify: `packages/client/src/store/chat-store.ts` (join/part/quit become renderable system messages)
+- Modify: `packages/client/src/components/MessageRow.tsx` + `components/irc-format.ts` + `IrcBody.tsx` (mention chip, self-mention tint, code fences)
+- Modify: `packages/client/src/styles/app.css` (`.daybar`, `.sys`, `.mention-inline`, `.self-mention`, `.code`, `.code-h` — port the mock's rules onto tokens)
+- Test: `MessageList.test.tsx`, `MessageRow.test.tsx` (create if absent — check first), `irc-format.test.ts`, `chat-store.test.ts`
+
+**Interfaces:**
+- `StoredMsg.kind` gains `'system'` (check the shared type first — `kind` today is `'privmsg' | 'notice' | 'action'` from `chatMsgSchema`; extend the *client-side* `StoredMsg` type only, or the shared enum if `StoredMsg` lives in shared — follow where the type is declared and update its test).
+- Store: `chan:join` (non-self AND self), `chan:part`, `presence:quit` reducer cases ALSO append a system `StoredMsg` (`sender: ''`, `body: '→ ada joined' / '← ada left (reason)' / '⇐ ada quit (reason)'`) to the channel's messages — capped by the existing `mergeMessages` 500-cap.
+- `parseIrc` (in `irc-format.ts`) gains fence handling; `IrcBody` renders `{ kind: 'code', lang, text }` segments as `.code` blocks.
+
+- [ ] **Step 1: System lines — failing store test:**
+
+```ts
+it('a join renders as a system line in the channel messages', () => {
+  fireServerMessage({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+  const msgs = useChat.getState().messages['1:#dev'] ?? []
+  expect(msgs.some((m) => m.kind === 'system' && /ada joined/.test(m.body))).toBe(true)
+})
+it('system lines never bump unread or mentions', () => {
+  fireServerMessage({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+  expect(useChat.getState().targets['1:#dev']?.unread ?? 0).toBe(0)
+})
+```
+
+Implement: in each of the three reducer cases, build the system `StoredMsg` (`id: nextMsgId(), ts: Date.now(), target: channel, kind: 'system'`) and merge it into `state.messages[key]` alongside the existing names bookkeeping. `MessageRow` renders `kind === 'system'` as a single muted line (`.sys` class, no avatar/nick/hover tools — mirror the mock's `.sys` styling: mono, `--ink-3`, 11px). Mock CSS reference (port to tokens, don't copy hex): `design/direction-a/index.html:342-350`.
+
+- [ ] **Step 2: Day dividers — failing test:** seed messages across two dates (`ts` values a day apart) → `render(<MessageList />)` → both `Today` and the older date label appear. Implement in the row-mapping logic of `MessageList.tsx`: when `new Date(msg.ts).toDateString() !== new Date(prev.ts).toDateString()`, render a `.daybar` before the row (`Today` / `Yesterday` / `Mar 14` via `toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`). Note: grouping logic already compares `prev` at `MessageList.tsx:74` — piggyback there. CSS from mock line 243-245 (flex + hairline pseudo-elements), tokens only.
+
+- [ ] **Step 3: Inline mention highlight — failing irc-format test:**
+
+```ts
+it('wraps our nick in a mention segment', () => {
+  const segs = parseIrc('hey dmf: look at this', { selfNick: 'dmf' })
+  expect(segs.some((s) => s.kind === 'mention' && s.text === 'dmf')).toBe(true)
+})
+```
+
+Extend `parseIrc` (check its actual signature first — add an optional `opts?: { selfNick?: string }` param defaulting to none so existing callers are untouched) to split out self-nick occurrences using the same boundary regex as Task 7's `mentionsNick` (import it — single source). `IrcBody` renders mention segments as `<span className="mention-inline">`. `MessageRow`: when the message body mentions self (reuse `mentionsNick`), add `self-mention` to the row class. CSS from mock lines 273-274 (amber chip + amber inset bar), tokens (`--amber`, `--amber-dim`).
+
+- [ ] **Step 4: Code fences — failing irc-format test:**
+
+```ts
+it('parses a triple-backtick fence into a code segment with language', () => {
+  const segs = parseIrc('```python\nprint(1)\n```')
+  const code = segs.find((s) => s.kind === 'code') as any
+  expect(code.lang).toBe('python')
+  expect(code.text).toBe('print(1)')
+})
+it('inline `code` spans become code segments', () => {
+  const segs = parseIrc('use `git rebase` carefully')
+  expect(segs.some((s) => s.kind === 'code' && s.text === 'git rebase')).toBe(true)
+})
+```
+
+Implement fence-first parsing (before linkify), then `IrcBody` renders block-code as the mock's `.code` + `.code-h` (language header uppercase in `--green`) and inline code as a `.tk-key`-style span. No syntax highlighting — the mock fakes it and YAGNI; monospace + header is the parity bar.
+
+- [ ] **Step 5: Full client suite + typecheck + visual verify** (seeded `window.__bool` pass: a channel containing a mention, a fence, a join, and messages spanning two days — screenshot `design/shots/impl-mock-parity-msgs.png`) **+ commit**
+
+```bash
+git add packages/client/src/components/MessageList.tsx packages/client/src/components/MessageList.test.tsx packages/client/src/components/MessageRow.tsx packages/client/src/components/irc-format.ts packages/client/src/components/irc-format.test.ts packages/client/src/components/IrcBody.tsx packages/client/src/store/chat-store.ts packages/client/src/store/chat-store.test.ts packages/client/src/styles/app.css design/shots/impl-mock-parity-msgs.png
+git commit -m "feat(client): mock parity — day bars, join/part lines, inline mentions, code blocks"
+```
+
+---
+
+### Task 16: Presence + sidebar parity — away states, DM dots, sidebar filter, composer emoji, caps statline
+
+**Verified feasibility:** irc-framework 4.14.0 requests `away-notify` at registration (`registration.js:144`) and emits `away`/`back` events (`handlers/user.js:80-115`); `EmojiPicker` already exists (used by Reactions); `client.network.cap.enabled` lists negotiated caps.
+
+**Files:**
+- Modify: `packages/shared/src/protocol.ts` (`presence:away` server msg; `caps` on `net:state`)
+- Modify: `packages/server/src/irc/connection.ts` (forward away/back; caps on registered)
+- Modify: `packages/client/src/store/chat-store.ts` + `store/types.ts` (away flags on names; caps on network)
+- Modify: `packages/client/src/components/MemberList.tsx` (dim away members), `Sidebar.tsx` (DM presence dots + filter box), `Composer.tsx` (emoji button), `MainPane.tsx` (caps statline)
+- Test: matching test files per component
+
+**Interfaces:**
+- `presenceAwaySchema`: `{ type: 'presence:away', networkId: number, nick: string, away: boolean }` → `serverMessageSchema`.
+- `netStateSchema` gains `caps: z.array(z.string()).optional()`.
+- `NameEntry` (the `{ nick, modes }` shape in `chanNamesSchema`/store) gains client-side `away?: boolean`.
+
+- [ ] **Step 1: Server forwarding (+ failing connection test):** emit `('away', { nick: 'ada' })` / `('back', { nick: 'ada' })` on the fake client → sink gets `presence:away` with `away: true/false`. On `registered`, `net:state` includes `caps: client.network.cap.enabled`. Implement in `wire()`:
+
+```ts
+    client.on('away', (e: any) => {
+      if (e.nick && e.nick !== client.user.nick)
+        this.sink({ type: 'presence:away', networkId: nid, nick: e.nick, away: true })
+    })
+    client.on('back', (e: any) => {
+      if (e.nick && e.nick !== client.user.nick)
+        this.sink({ type: 'presence:away', networkId: nid, nick: e.nick, away: false })
+    })
+```
+
+…and in the `registered` handler add `caps: client.network.cap.enabled` to the `net:state` sink call.
+
+- [ ] **Step 2: Store (+ failing tests):** `presence:away` flips `away` on every matching `names` entry across that network's targets (same iteration shape as `presence:quit`); `net:state` stores `caps` on the network. Tests mirror the `presence:quit`/`presence:nick` ones.
+
+- [ ] **Step 3: UI — away dim + DM dots (+ failing tests):** `MemberList` row gets `className={…${entry.away ? ' away' : ''}}` with `.mem-row.away { opacity: .5 }` (mock line 402). `Sidebar` DM rows render `<span className={`pres ${away ? 'idle' : 'on'}`} />` when the DM counterparty appears in any shared channel's names (helper: scan `targets` for the nick; absent → no dot, and note MONITOR as the deferred proper solution). Mock CSS line 210 → tokens (`--green`/`--amber`/`--ink-3`).
+
+- [ ] **Step 4: Sidebar filter (+ failing test):** a `.side-search` input above the channel groups filtering channels+DMs by substring (client-side, `useState`); Escape clears; the filter box only renders when the network has >8 targets (mock shows it always — but empty-state noise matters more; note the divergence in the task report). Test: type `py` → `#python` stays, `##bool-audit` gone.
+
+- [ ] **Step 5: Composer emoji (+ failing test):** a `.ct` emoji button in the composer tools row opening the existing `EmojiPicker`; selection inserts at cursor into `value`. Test: click button → picker opens → pick → value contains the emoji.
+
+- [ ] **Step 6: Caps statline:** `MainPane` topbar, channel view only: `<div className="stat-caps">{caps.filter(c => ['echo-message','message-tags','away-notify','labeled-response'].includes(c)).join(' · ')}</div>` in mono `--ink-3` (mock line 224). Renders nothing when caps unknown. Test: seed caps → text present.
+
+- [ ] **Step 7: Full suites + typecheck + visual pass + commit**
+
+```bash
+git add packages/shared/src/protocol.ts packages/server/src/irc/connection.ts packages/server/src/irc/connection.test.ts packages/client/src/store/chat-store.ts packages/client/src/store/types.ts packages/client/src/store/chat-store.test.ts packages/client/src/components/MemberList.tsx packages/client/src/components/MemberList.test.tsx packages/client/src/components/Sidebar.tsx packages/client/src/components/Sidebar.test.tsx packages/client/src/components/Composer.tsx packages/client/src/components/Composer.test.tsx packages/client/src/components/MainPane.tsx packages/client/src/components/MainPane.test.tsx packages/client/src/styles/app.css
+git commit -m "feat: presence parity — away-notify, DM dots, sidebar filter, composer emoji, caps statline"
+```
+
+---
+
 ## Explicitly deferred (tracked, not in this plan)
 
 - WS-3 account menu; WS-8 full a11y sweep (the popover/cheatsheet/browser tasks each carry their own a11y requirements inline); push-notification end-to-end verification (`notifier.ts`/`push-routes.ts` exist, untested in the audit); email field / password-reset story in the setup wizard.
+- MONITOR-based presence for DM counterparties with no shared channel (Task 16 ships shared-channel-derived presence; MONITOR is the correct long-term source).
+- Mock features intentionally NOT built: fake syntax highlighting inside code blocks (mock hardcodes token colors), `role-tag` badges (no data source), the mock's always-visible sidebar filter (gated to >8 targets — divergence noted in Task 16).
 - Recomputing `unread` for the *selected* target after snapshot restore (v1: snapshot unread applies only to unselected targets — `select()` zeroes on click anyway).
 - A final whole-branch Ralph visual pass (desktop + 390px, all overlays) after Task 14 — run it as the review gate before merge.
 
 ## Self-Review
 
-- **Spec coverage:** B1→T1, B2→T3, B3→T4+T5, B4→T6, B5→already fixed+T8 guards it, B6→T2 (client half already committed in-audit), B7→T7, F1/F2/F3→T7, F4→T10, F5→T11, F6→T12, F7/F8→T13, POLISH batch→T14, "no right click"→T9, process findings→T8. Only WS-3, WS-8, push verification, and the email/reset story remain deferred — each named. ✓
+- **Spec coverage:** B1→T1, B2→T3, B3→T4+T5, B4→T6, B5→already fixed+T8 guards it, B6→T2 (client half already committed in-audit), B7→T7, F1/F2/F3→T7, F4→T10, F5→T11, F6→T12, F7/F8→T13, POLISH batch→T14, "no right click"→T9, process findings→T8. **Mock parity (design/direction-a) audited feature-by-feature:** already-implemented set verified (mIRC colors, replies, reactions, typing, preview card, autocomplete, density); remaining gaps → T15 (day bars, join/part lines, inline mentions, code blocks) + T16 (away presence, DM dots, sidebar filter, composer emoji, caps statline); intentional divergences named in the deferred list. Only WS-3, WS-8, push verification, email/reset, and MONITOR presence remain deferred — each named. ✓
 - **Placeholder scan:** every code step carries real code; the three "mirror the existing pattern" steps (T2·S6, T4·S8, T5·S4) each name the exact file and the exact assertion to make, with a concrete confirm-first instruction — the WS-6 style that worked. ✓
 - **Type consistency:** `notice/setAway/invite/requestNames` names match across connection→manager→ws (T2); `upsertJoined/markParted/listJoined` match T4 usage; `sessionTargetsSchema`/`session:targets` consistent T5 client+server; `mentions?: number` optional everywhere (T7); smoke script consumes only messages defined in the protocol today plus T5's `session:targets`. ✓
 - **Honest risks:** (1) ergo image tag/default-config drift — pinned `:stable`, plaintext 6667 is its documented default; if it changes, the smoke fails loudly, which is the point. (2) better-auth signup endpoint shape is verified in T8·S2 before use, not assumed. (3) T4's rejoin-on-registered runs inside `persistingSink` before hub publish — join() on a just-registered connection is safe (irc-framework queues). (4) The `read_markers` column names in T5's SQL are flagged for verification against `schema.ts` before writing the JOIN. (5) T10 and T12 are diagnosis-first by design — the audit proved the *symptom* (no MOTD, no previews) but not the cause; each task reproduces through the real pipeline before fixing, and the reproduction becomes the regression test. (6) T13's Virtuoso header slot may not render in jsdom — the task names the fallback assertion. (7) Phase 2 tasks 9/11/13 include browser screenshots as evidence because jsdom cannot see positioning/visibility — the deferred-list names the final Ralph pass as the merge gate.
