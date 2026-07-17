@@ -143,6 +143,11 @@ export function Composer({ onSend, placeholder = 'Message · / for commands' }: 
       case 'kick': store.kick(nid!, curTarget!, parsed.nick, parsed.reason); return true
       case 'mode': store.setMode(nid!, curTarget!, parsed.modes, parsed.args); return true
       case 'list': store.listChannels(nid!, parsed.filter); return true
+      case 'notice': store.notice(nid!, parsed.target, parsed.text); return true
+      case 'away': store.setAway(nid!, parsed.message); return true
+      case 'back': store.setAway(nid!); return true
+      case 'invite': store.invite(nid!, parsed.nick, parsed.channel); return true
+      case 'names': store.names(nid!, parsed.channel); return true
       case 'error': setCmdError(parsed.message); return false
     }
   }
