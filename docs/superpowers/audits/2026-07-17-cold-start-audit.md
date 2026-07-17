@@ -87,9 +87,13 @@ good, but nothing routes a newcomer to it.
   (only privmsg/notice forwarded). Works silently — or would fail silently.
 - **F5. "Join a channel" is a blank prompt.** No popular-channel suggestions, no /list
   browser (pending WS-5 — this audit confirms it matters, *after* the spine is fixed).
-- **F6. Link previews don't exist in the product.** `link-preview.ts` (SSRF guard, cache,
-  tests, "DONE — 172/172 green" report) is **imported by nothing**. The client store has
-  a `previews` slot waiting for events the server never sends. GitHub URL → bare anchor.
+- **F6. Link previews never observably fire.** CORRECTION (post-audit): `fetchPreview`
+  IS wired (`irc/manager.ts` calls it on every URL-bearing `chat:msg`) — the initial
+  "imported by nothing" claim was a faulty grep (missed `src/irc/`). The observable fact
+  stands: a GitHub URL produced no preview (`previews: {}` client-side), and every failure
+  path is a silent `.catch(() => {})` — fetch error, `ok:false`, or a `preview:result`
+  schema mismatch dropped by `parseServerMessage` would all look identical. Needs
+  observability + a real fix.
 - **F7. Busy-channel entry is a void.** Joining #python: one line at the bottom of a black
   page, no "IRC has no history before you joined" explainer — reads as broken (shot 06).
 - **F8. Topic overlaps the channel title** in the header (`# python` + "Anything Python…"
@@ -123,7 +127,8 @@ good, but nothing routes a newcomer to it.
    reports cannot be trusted without controller re-runs of the actual commands.
 2. **Module-green ≠ product-working.** DM keying, link previews, WS-6 server cases,
    reconnect: all "tested" at a boundary that never included the real path. The recurring
-   shape: *client speaks, server never listens; server writes, client never reads.*
+   shape: *client speaks, server never listens; server writes, client never reads —
+   and failures are swallowed silently at every layer.*
 3. **No CI reality checks.** Nothing builds the Docker image; nothing runs a browser
    against the real server; e2e specs exist but have never executed.
 
