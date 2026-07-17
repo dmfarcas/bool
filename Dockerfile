@@ -12,9 +12,11 @@ COPY packages/server/package.json packages/server/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile || pnpm install
 
-# Copy sources and build everything (shared → server dist, client → static assets)
+# Copy sources and build everything (shared → server dist, client → static assets).
+# The desktop (Electron) package is not part of the container — its deps are not
+# installed above, so exclude it from the recursive build.
 COPY . .
-RUN pnpm -r build
+RUN pnpm --filter '!@bool/desktop' -r build
 
 # ---- Runtime: slim image, run the Fastify server ----
 FROM node:20-bookworm-slim AS runtime
