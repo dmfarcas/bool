@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Fix the daily-driver spine found broken by the 2026-07-17 cold-start audit — DM identity, WS reconnect, session persistence/restore, mobile layout, the four dead slash commands, and newcomer routing — and gate it all with a CI job that drives the real stack end-to-end.
+**Goal:** Take bool from "demos well" to Slack-level daily driver, in two phases: **Phase 1 (Tasks 1–8)** fixes the spine the 2026-07-17 cold-start audit found broken — DM identity, WS reconnect, session persistence/restore, mobile layout, dead slash commands, newcomer routing — gated by a CI job that drives the real stack end-to-end. **Phase 2 (Tasks 9–14)** builds the Slack-grade surface: click-a-human actions everywhere, visible connection state, a real channel browser, working link previews, channel-entry orientation, and the polish batch.
 
-**Architecture:** Server-side fixes land at the IRC ingestion boundary (`IrcConnection`) and the WS switch (`ws.ts`); persistence uses the already-existing-but-unwired `channels` table plus a new `auto_connect` column; the client gets a reconnecting WS wrapper and a `session:targets` rehydration message. The CI gate is a dependency-light Node smoke script driving the real Docker image against a throwaway ergo IRC server — the audit, automated.
+**Architecture:** Server-side fixes land at the IRC ingestion boundary (`IrcConnection`) and the WS switch (`ws.ts`); persistence uses the already-existing-but-unwired `channels` table plus a new `auto_connect` column; the client gets a reconnecting WS wrapper and a `session:targets` rehydration message. The CI gate is a dependency-light Node smoke script driving the real Docker image against a throwaway ergo IRC server — the audit, automated. Phase 2 rides the same rails: new `chan:list:results` protocol message fed by irc-framework's `channel list` events, one reusable `UserPopover` consuming existing store actions, and diagnosis-first tasks for the two silently-failing pipelines (MOTD numerics, link previews).
 
 **Tech Stack:** Node 20/22, Fastify, irc-framework, better-sqlite3, zod (shared protocol), React 19 + Zustand, Vitest, Docker Compose, ergo (IRC server for CI), GitHub Actions.
 
@@ -1358,14 +1358,520 @@ git commit -m "ci: reality gate — docker build + real IRC smoke incl. restart 
 
 ---
 
+---
+
+# Phase 2 — the Slack-level surface (Tasks 9–14)
+
+**Additional verified facts Phase 2 relies on:**
+- There is **zero** `onContextMenu`/click interaction on people anywhere: `MemberRow` (`MemberList.tsx:38`) is not a button; message sender names in `MessageList.tsx` are plain text. The only clickable element in the member pane is the collapse toggle.
+- Store actions already exist for every people-action: `messageUser`, `whois`, `kick`, `setMode`, `invite` — the popover is pure UI + one new `openDm` action (open a DM *without* sending).
+- `MainPane.tsx` already has the positioned-popup pattern (`appearance-popup` + outside-click close via `appearanceRef`) — reuse it for the popover.
+- irc-framework 4.14.0 emits `'channel list start'` / `'channel list'` (batched array of `{ channel, num_users, topic }`) / `'channel list end'` (verified in `node_modules/.pnpm/irc-framework@4.14.0/...//src/commands/handlers/misc.js:14-38`). `chan:list` (client→server) already exists and calls `listChannels` → raw `LIST`; **no results pipeline exists** — replies fall into the numeric formatter.
+- `numerics.ts` SUPPRESSes only `353/366/332/333` — MOTD (372/375/376) and welcome numerics SHOULD reach the `*` console, but the audit observed none arriving: the `client.on('raw')` path silently produced nothing after registration. Root cause unknown — Task 10 diagnoses it live.
+- `fetchPreview` IS called by `manager.ts:66` on every URL-bearing message, but the audit's GitHub URL produced no `preview:result` client-side, and both failure paths are silent (`.catch(() => {})` in manager; zod-parse drop in `ws-client`). Root cause unknown — Task 12 diagnoses it with a controlled fixture.
+- The `##channel` display bug: `Sidebar.tsx:47` and `MainPane.tsx` header both render a hardcoded `#` sigil + `name.slice(1)` — for `##bool-audit` that shows "# #bool-audit".
+- Topic overlap (audit F8): `.topbar .ch h1` has no flex constraint and `.topbar .topic` has no `flex: 1` — they collide instead of truncating side-by-side (`app.css:395-409`).
+- The reaction `+` chip (`Reactions.tsx:92-105`) is an always-rendered 22px inline button under every message — audit called out the noise; make it hover/focus-revealed.
+- WS-6 Task 6 leftovers sit **uncommitted** in the working tree: `ShortcutCheatsheet.tsx` + test (complete, green) — missing only `.cheat-*` styles, AppShell mounting, and the `bool:open-cheatsheet` listener. Task 14 lands them.
+- The stale first-boot log (`bootstrap-admin.ts` `firstAdminHint()`) still tells operators to hand-run SQL; the SetupWizard has made that automatic since WS-2.
+
+### Task 9: Click a human — `UserPopover` on member rows and message nicks (audit "no right click")
+
+**Files:**
+- Create: `packages/client/src/components/UserPopover.tsx` + `UserPopover.test.tsx`
+- Modify: `packages/client/src/components/MemberList.tsx` (rows become buttons that open it)
+- Modify: `packages/client/src/components/MessageList.tsx` (sender names become buttons)
+- Modify: `packages/client/src/store/chat-store.ts` (+`openDm`), `store/types.ts` if needed
+- Modify: `packages/client/src/styles/app.css` (`.user-pop*` styles)
+
+**Interfaces:**
+- Produces `UserPopover(props: { networkId: number; nick: string; canOp: boolean; anchor: { x: number; y: number }; onClose: () => void })` — renders a `role="menu"` popup with items: **Message**, **Whois**, **Invite to channel…** always; **Op / Deop / Voice / Devoice / Kick / Ban** only when `canOp`.
+- Produces store action `openDm(networkId: number, nick: string): void` — creates the PM target if missing and selects it, sends nothing.
+- `canOp` = does OUR nick hold `o` in the current channel: `target.names?.find(n => n.nick === networks[nid].nick)?.modes.includes('o')`.
+
+- [ ] **Step 1: Failing store test** (append to `chat-store.test.ts`):
+
+```ts
+it('openDm creates + selects the PM target without sending anything', () => {
+  useChat.getState().openDm(1, 'ada')
+  expect(useChat.getState().selected).toBe('1:ada')
+  expect(useChat.getState().targets['1:ada']).toMatchObject({ kind: 'pm', target: 'ada' })
+  expect(sentMessages()).toEqual([])  // use the file's fake-socket sent-capture
+})
+```
+
+Implement in `chat-store.ts` (next to `messageUser`, which it is a send-free sibling of):
+
+```ts
+    openDm(networkId: number, nick: string) {
+      const key = targetKey(networkId, nick)
+      set((state) => ({
+        selected: key,
+        targets: {
+          ...state.targets,
+          [key]: state.targets[key] ?? { networkId, target: nick, kind: 'pm', unread: 0 },
+        },
+      }))
+    },
+```
+
+- [ ] **Step 2: Failing popover tests**
+
+```tsx
+// packages/client/src/components/UserPopover.test.tsx
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { UserPopover } from './UserPopover.js'
+import { useChat } from '../store/chat-store.js'
+
+const base = { networkId: 1, nick: 'ada', anchor: { x: 10, y: 10 }, onClose: vi.fn() }
+
+describe('UserPopover', () => {
+  it('is a menu with the always-available actions', () => {
+    render(<UserPopover {...base} canOp={false} />)
+    const menu = screen.getByRole('menu', { name: /ada/i })
+    expect(menu).toBeInTheDocument()
+    for (const label of ['Message', 'Whois']) {
+      expect(screen.getByRole('menuitem', { name: label })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('menuitem', { name: 'Kick' })).not.toBeInTheDocument()
+  })
+
+  it('shows op actions only when canOp', () => {
+    render(<UserPopover {...base} canOp />)
+    for (const label of ['Op', 'Deop', 'Voice', 'Devoice', 'Kick', 'Ban']) {
+      expect(screen.getByRole('menuitem', { name: label })).toBeInTheDocument()
+    }
+  })
+
+  it('Message opens a DM and closes', () => {
+    const onClose = vi.fn()
+    const openDm = vi.spyOn(useChat.getState(), 'openDm').mockImplementation(() => {})
+    render(<UserPopover {...base} canOp={false} onClose={onClose} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Message' }))
+    expect(openDm).toHaveBeenCalledWith(1, 'ada')
+    expect(onClose).toHaveBeenCalled()
+    openDm.mockRestore()
+  })
+
+  it('Ban sends +b with a nick mask (no syntax typed by the user)', () => {
+    // channel context: select 1:#dev first (mirror seed helpers)
+    const setMode = vi.spyOn(useChat.getState(), 'setMode').mockImplementation(() => {})
+    render(<UserPopover {...base} canOp />)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ban' }))
+    expect(setMode).toHaveBeenCalledWith(1, expect.any(String), '+b', 'ada!*@*')
+    setMode.mockRestore()
+  })
+
+  it('closes on Escape and on outside click', () => {
+    const onClose = vi.fn()
+    render(<UserPopover {...base} canOp={false} onClose={onClose} />)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
+})
+```
+
+- [ ] **Step 3: Implement `UserPopover.tsx`**
+
+```tsx
+// packages/client/src/components/UserPopover.tsx
+import { useEffect, useRef } from 'react'
+import { useChat, targetKey } from '../store/chat-store.js'
+
+export interface UserPopoverProps {
+  networkId: number
+  nick: string
+  canOp: boolean
+  anchor: { x: number; y: number }
+  onClose: () => void
+}
+
+export function UserPopover({ networkId, nick, canOp, anchor, onClose }: UserPopoverProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const selected = useChat((s) => s.selected)
+  const channel = selected?.startsWith(`${networkId}:`) ? selected.slice(selected.indexOf(':') + 1) : null
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [onClose])
+
+  const store = () => useChat.getState()
+  const run = (fn: () => void) => () => { fn(); onClose() }
+
+  const items: Array<{ label: string; onClick: () => void }> = [
+    { label: 'Message', onClick: run(() => store().openDm(networkId, nick)) },
+    { label: 'Whois', onClick: run(() => store().whois(networkId, nick)) },
+  ]
+  if (canOp && channel) {
+    items.push(
+      { label: 'Op', onClick: run(() => store().setMode(networkId, channel, '+o', nick)) },
+      { label: 'Deop', onClick: run(() => store().setMode(networkId, channel, '-o', nick)) },
+      { label: 'Voice', onClick: run(() => store().setMode(networkId, channel, '+v', nick)) },
+      { label: 'Devoice', onClick: run(() => store().setMode(networkId, channel, '-v', nick)) },
+      { label: 'Kick', onClick: run(() => store().kick(networkId, channel, nick)) },
+      { label: 'Ban', onClick: run(() => store().setMode(networkId, channel, '+b', `${nick}!*@*`)) },
+    )
+  }
+
+  return (
+    <div
+      ref={ref}
+      className="user-pop"
+      role="menu"
+      aria-label={nick}
+      style={{ left: Math.min(anchor.x, window.innerWidth - 180), top: Math.min(anchor.y, window.innerHeight - 240) }}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}
+    >
+      <div className="user-pop-nick" aria-hidden>{nick}</div>
+      {items.map((it) => (
+        <button key={it.label} type="button" role="menuitem" className="user-pop-item" onClick={it.onClick}>
+          {it.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+```
+
+Styles in `app.css` (tokens only, ≥24px targets):
+
+```css
+/* ---- User popover (click a nick anywhere) ---- */
+.user-pop {
+  position: fixed;
+  z-index: 950;
+  min-width: 160px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px -8px var(--shadow-overlay, rgba(0,0,0,.6));
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.user-pop-nick {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.user-pop-item {
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink-0);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.user-pop-item:hover,
+.user-pop-item:focus-visible {
+  background: var(--bg-4);
+}
+```
+
+- [ ] **Step 4: Wire into `MemberList.tsx`.** `MemberRow` (line 38) becomes a `<button type="button" className="mem-row" …>` (keep the existing inner markup); `MemberList` holds `const [pop, setPop] = useState<{ nick: string; x: number; y: number } | null>(null)`; row `onClick={(e) => setPop({ nick: entry.nick, x: e.clientX, y: e.clientY })}`. Compute `canOp` from the selected target's names + own nick (see Interfaces). Render `{pop && <UserPopover networkId={nid} nick={pop.nick} canOp={canOp} anchor={pop} onClose={() => setPop(null)} />}`. Thread `nid` from `selected`. Add a test: click the row for `ada` → menu appears; `Message` selects `1:ada`.
+
+- [ ] **Step 5: Wire into `MessageList.tsx`.** Locate the element rendering `msg.sender` in the message row markup (the nick-colored span; grep `sender` in the render JSX). Wrap it in the same pattern: a `<button type="button" className="msg-nick-btn">` opening `UserPopover` (skip when `msg.self` or sender is empty/`'*'`). One popover state at the `MessageList` level, same `canOp` computation. Style `.msg-nick-btn { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }` so it inherits the existing nick styling.
+
+- [ ] **Step 6: Full suite + typecheck + commit**
+
+Run: `pnpm --filter @bool/client test && pnpm --filter @bool/client typecheck`
+
+```bash
+git add packages/client/src/components/UserPopover.tsx packages/client/src/components/UserPopover.test.tsx packages/client/src/components/MemberList.tsx packages/client/src/components/MessageList.tsx packages/client/src/store/chat-store.ts packages/client/src/store/chat-store.test.ts packages/client/src/styles/app.css
+git commit -m "feat(client): UserPopover — click any nick for Message/Whois/op actions (kills slash-command dependency)"
+```
+
+---
+
+### Task 10: Visible connection state + fix the silent numerics/MOTD pipeline (audit F4)
+
+**Files:**
+- Modify: `packages/client/src/store/chat-store.ts` + `store/types.ts` (keep the full `net:state` state, not just a boolean)
+- Modify: `packages/client/src/components/Sidebar.tsx` (network header shows state + Reconnect button; rail dot states)
+- Modify: `packages/server/src/irc/connection.ts` (diagnose + fix the raw/numerics path)
+- Test: extend `chat-store.test.ts`, `Sidebar.test.tsx`, `connection.test.ts`
+
+**Interfaces:**
+- `NetworkState` in `store/types.ts` gains `state: 'connecting' | 'registered' | 'reconnecting' | 'closed'` (keep `connected: boolean` derived for existing consumers).
+- Sidebar copy (zero jargon): connecting → "Connecting…", registered → nothing (normal), reconnecting → "Reconnecting…", closed → "Disconnected" + a **Reconnect** button calling `connectNetwork(id)`.
+
+- [ ] **Step 1: Failing store test** — `net:state` with each state value lands in `networks[id].state`; `connected` stays `state === 'registered'`. Implement by extending the `net:state` reducer case (`chat-store.ts:78-92`) with `state: msg.state`.
+
+- [ ] **Step 2: Failing Sidebar tests** — seed `networks[1].state = 'closed'` → "Disconnected" + button `Reconnect` visible; clicking calls `connectNetwork(1)` (spy). Seed `'connecting'` → "Connecting…" text present. Implement in the sidebar's network header block (`Sidebar.tsx` `side-head` area, line ~83): a `.net-status` line under the host, rendered only when `state !== 'registered'`.
+
+- [ ] **Step 3: Diagnose the dead numerics pipeline — live, before touching code.** The audit proved post-registration numerics (001–005, MOTD 372/375/376, LUSERS 251–255) never reach the `*` console even though `formatNumeric` passes them. With the dev stack running (`pnpm --filter @bool/server dev` + a real network, or against ergo via `docker compose -f docker-compose.ci.yml up irc`), add a temporary `console.log('[raw]', e)` at the top of the `client.on('raw', …)` handler in `connection.ts:174` and connect. Determine which is true:
+  (a) `raw` never fires on the Client object (only on `client.connection`) → listen on the right emitter;
+  (b) `e.from_server` is falsy for numerics → drop that guard and rely on the numeric regex;
+  (c) events fire but `formatNumeric` returns null for real lines → fix the parser against the logged lines.
+  Then write a `connection.test.ts` case that emits the exact raw event shape you observed and asserts a `chat:msg` console line is sinked. Remove the temporary log.
+
+- [ ] **Step 4: Keep the console clean while making it honest.** Whatever Step 3 finds, keep the SUPPRESS set and add `PING`-adjacent numerics if noisy (`smoke-test judgment: MOTD + welcome + errors in; routine LUSERS counts are fine either way`). The rail-badge noise fix already landed in Task 7 (status targets don't badge), so routing MORE to the console is now safe.
+
+- [ ] **Step 5: Full suites + typecheck + commit**
+
+```bash
+git add packages/client/src/store/chat-store.ts packages/client/src/store/types.ts packages/client/src/store/chat-store.test.ts packages/client/src/components/Sidebar.tsx packages/client/src/components/Sidebar.test.tsx packages/server/src/irc/connection.ts packages/server/src/irc/connection.test.ts
+git commit -m "feat: visible per-network connection state + reconnect button; fix dead numerics console (audit F4)"
+```
+
+---
+
+### Task 11: A real channel browser on live /list data (audit F5, supersedes the WS-5 plan)
+
+**Files:**
+- Modify: `packages/shared/src/protocol.ts` (`chan:list:results` server message)
+- Modify: `packages/server/src/irc/connection.ts` (forward irc-framework's `channel list` events)
+- Modify: `packages/client/src/store/chat-store.ts` (hold results)
+- Create: `packages/client/src/components/ChannelBrowser.tsx` + `ChannelBrowser.test.tsx`
+- Modify: `packages/client/src/components/Sidebar.tsx` (the join affordance opens it)
+- Modify: `packages/client/src/styles/app.css` (`.chb-*` styles)
+
+**Interfaces:**
+- Protocol produces `chanListResultsSchema`: `{ type: 'chan:list:results', networkId: number, channels: Array<{ name: string; users: number; topic: string }>, done: boolean }` — added to `serverMessageSchema`. Batches stream in (`done: false`) and finish with `done: true`.
+- Store gains `channelList: { networkId: number; channels: Array<{ name: string; users: number; topic: string }>; done: boolean } | null` in state (reset on `chan:list` send).
+- `ChannelBrowser({ networkId, onClose })` — search box (client-side filter), rows sorted by `users` desc showing name + user count + topic, Enter/click joins (existing `join` action; Task 7 makes the join auto-open).
+
+- [ ] **Step 1: Protocol schema + parse test** (same pattern as Task 5 Step 1):
+
+```ts
+export const chanListResultsSchema = z.object({
+  type: z.literal('chan:list:results'),
+  networkId: z.number().int(),
+  channels: z.array(z.object({ name: z.string(), users: z.number().int(), topic: z.string() })),
+  done: z.boolean(),
+})
+```
+
+- [ ] **Step 2: Server forwarding (+ failing connection test).** Test: emit `('channel list', [{ channel: '#a', num_users: 42, topic: 't' }])` then `('channel list end')` on the fake client → sink receives `chan:list:results` with `done:false` then an empty `done:true`. Implement in `wire()`:
+
+```ts
+    client.on('channel list', (channels: any[]) => {
+      this.sink({
+        type: 'chan:list:results',
+        networkId: nid,
+        channels: (channels ?? []).map((c: any) => ({
+          name: String(c.channel ?? ''),
+          users: Number(c.num_users ?? 0),
+          topic: String(c.topic ?? ''),
+        })),
+        done: false,
+      })
+    })
+    client.on('channel list end', () => {
+      this.sink({ type: 'chan:list:results', networkId: nid, channels: [], done: true })
+    })
+```
+
+- [ ] **Step 3: Store (+ failing test).** `chan:list:results` reducer appends batches for the same `networkId` and flips `done`; the `listChannels` action resets `channelList` to `{ networkId, channels: [], done: false }` before sending. Test: two batches accumulate; `done:true` marks complete; a new `listChannels` call clears.
+
+- [ ] **Step 4: `ChannelBrowser` UI (+ failing tests).** Tests: renders rows from `channelList` sorted by users desc; typing in the search filters by name/topic; clicking a row calls `join(networkId, name)` and closes; while `!done` shows "Loading channels… (N so far)". Implementation: a `Dialog`-hosted panel (reuse `Dialog.js` like `NetworkDirectory` does) that calls `listChannels(networkId)` in a mount effect, renders `.chb-row` buttons. Sidebar: next to the existing "Join a channel" input (`Sidebar.tsx` join affordance), add a "Browse all channels" button opening it; keep the quick-type input for people who know the name.
+
+- [ ] **Step 5: Live verify against ergo** (`docker compose -f docker-compose.ci.yml up -d` + dev client): create two channels from a second WS session or the smoke script, open the browser, see them listed with counts. Screenshot to `design/shots/impl-channel-browser.png`.
+
+- [ ] **Step 6: Full suites + typecheck + commit**
+
+```bash
+git add packages/shared/src/protocol.ts packages/server/src/irc/connection.ts packages/server/src/irc/connection.test.ts packages/client/src/store/chat-store.ts packages/client/src/store/chat-store.test.ts packages/client/src/components/ChannelBrowser.tsx packages/client/src/components/ChannelBrowser.test.tsx packages/client/src/components/Sidebar.tsx packages/client/src/styles/app.css design/shots/impl-channel-browser.png
+git commit -m "feat: channel browser on live /list results — no more blank join prompt (audit F5)"
+```
+
+---
+
+### Task 12: Link previews — diagnose the silent pipeline, then fix what you find (audit F6)
+
+**Files:**
+- Modify: `packages/server/src/irc/manager.ts` (observability), `packages/server/src/link-preview.ts` (whatever the diagnosis demands)
+- Test: `packages/server/src/link-preview.test.ts`, `packages/server/src/irc/manager.test.ts`
+
+**Interfaces:** none new — `preview:result` already exists end-to-end (schema, manager publish, client reducer, and the client renders `state.previews` — verify the render site with `grep -rn previews packages/client/src/components/` and note it in the task report).
+
+- [ ] **Step 1: Make failure visible.** Replace the two silent swallows in `manager.ts:66-82`: the `.then` gains an `else` logging `console.warn('[preview] not ok', res.url, res.error ?? '')`; the `.catch` becomes `.catch((err) => console.warn('[preview] failed', urlMatch[0], err?.message))`. (Preview failure must stay non-fatal — log, never throw.)
+
+- [ ] **Step 2: Reproduce through the REAL pipeline.** Extend `manager.test.ts`: boot a local `http.createServer` fixture serving an HTML page with og:title/og:image; drive a fake-factory `chat:msg` containing `http://127.0.0.1:<port>/page` through `persistingSink`; assert a `preview:result` with `ok:true` reaches the hub subscriber. **Expected: this test FAILS or errors** — that failure IS the diagnosis. Likely suspects, in order: (a) the SSRF guard (`ssrf.ts`) correctly blocks `127.0.0.1` in tests — use the guard's documented test hook/allowlist if it has one, else check what `fetchPreview` returns for public URLs by mocking DNS; (b) `preview:result` published with fields that fail `previewResultSchema` on the client (e.g. `error` field present, or `ok:false` shape not in the union) — compare the manager's published object against the schema field-by-field; (c) fetch/agent options failing inside Docker. Fix the actual cause; keep the test.
+
+- [ ] **Step 3: Prove it in the product.** Run the dev stack, send a message with a public HTTPS URL (e.g. `https://github.com`) in a real channel, verify a preview card renders in the browser. Screenshot to `design/shots/impl-link-preview.png`. If the client render site turns out to be missing/unreached (previews stored but never drawn), fix that here too — the audit only proved `previews: {}`.
+
+- [ ] **Step 4: Full suite + typecheck + commit**
+
+```bash
+git add packages/server/src/irc/manager.ts packages/server/src/irc/manager.test.ts packages/server/src/link-preview.ts packages/server/src/link-preview.test.ts design/shots/impl-link-preview.png
+git commit -m "fix(server): link previews actually fire — observable failures + real-pipeline test (audit F6)"
+```
+
+---
+
+### Task 13: Channel-entry orientation + topic truncation (audit F7 + F8)
+
+**Files:**
+- Modify: `packages/client/src/components/MessageList.tsx` (history-start divider)
+- Modify: `packages/client/src/styles/app.css` (`.topbar` flex fix; `.msgs-start` styles)
+- Test: `packages/client/src/components/MessageList.test.tsx`
+
+**Interfaces:** none new.
+
+- [ ] **Step 1: Failing test — the history-start divider:**
+
+```tsx
+it('shows a history-start note at the top of a channel with messages', () => {
+  seedChannelWithMessages() // mirror the file's seeding
+  render(<MessageList />)
+  expect(screen.getByText(/beginning of your history in/i)).toBeInTheDocument()
+})
+```
+
+- [ ] **Step 2: Implement.** In `MessageList.tsx`, render above the first message (as the Virtuoso header — the component config has a `components`/`Header` slot; check how the list is configured and use its header mechanism, NOT a fake first row):
+
+```tsx
+<div className="msgs-start">
+  <span className="msgs-start-line" aria-hidden />
+  Beginning of your history in {targetName} — IRC shows messages from the moment you joined.
+  <span className="msgs-start-line" aria-hidden />
+</div>
+```
+
+```css
+.msgs-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.msgs-start-line { flex: 1; height: 1px; background: var(--line); }
+```
+
+(jsdom can't render Virtuoso rows — if the header slot also doesn't render in jsdom, assert via the component's props/config the way the existing MessageList tests handle Virtuoso, and note the visual check in Step 4.)
+
+- [ ] **Step 3: Topic truncation fix.** In `app.css` topbar rules: give the title block `flex: none` and the topic the remaining space —
+
+```css
+.topbar .ch { flex: none; min-width: 0; max-width: 40%; }
+.topbar .topic { flex: 1; }
+```
+
+(Keep the existing `overflow/ellipsis/nowrap` on `.topic`. Check the `.topbar` rule itself has `display: flex; align-items: center; gap: …` — it does, or the audit screenshot could not have put them on one line.)
+
+- [ ] **Step 4: Visual verify** (dev stack or seeded `window.__bool`): long-topic channel shows `# name │ topic…` truncating cleanly at 1440px and 768px. Screenshot `design/shots/impl-topic-truncate.png`.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add packages/client/src/components/MessageList.tsx packages/client/src/components/MessageList.test.tsx packages/client/src/styles/app.css design/shots/impl-topic-truncate.png
+git commit -m "feat(client): history-start orientation note + topic truncation fix (audit F7,F8)"
+```
+
+---
+
+### Task 14: The polish batch — every remaining audit paper-cut, plus the stranded cheatsheet
+
+**Files:**
+- Modify: `packages/client/src/components/Sidebar.tsx` + `MainPane.tsx` (`##` sigil rendering)
+- Modify: `packages/client/src/components/Reactions.tsx` + `app.css` (hover-reveal `+`)
+- Modify: `packages/client/src/components/MainPane.tsx` (human connection chip)
+- Modify: `packages/client/src/components/NetworkDirectory.tsx` (NICK → "Nickname" + helper)
+- Modify: `packages/server/src/bootstrap-admin.ts` (`firstAdminHint` copy)
+- Commit as-is + wire: `packages/client/src/components/ShortcutCheatsheet.tsx` + `.test.tsx` (already in tree, tests green), `AppShell.tsx` (mount + `?` + event listener), `app.css` (`.cheat-*` styles)
+- Test: extend the matching test files per item
+
+Each item is a mini TDD cycle; commit once at the end.
+
+- [ ] **Step 1: `##` sigils.** Failing tests: Sidebar row for target `##bool-audit` renders sigil `##` and name `bool-audit` (no space-split); MainPane header likewise. Implement in both render sites:
+
+```tsx
+const sigil = target.target.match(/^[#&]+/)?.[0] ?? ''
+const bare = target.target.slice(sigil.length)
+// <span className="hash">{sigil}</span><span className="name">{bare}</span>
+```
+
+(Sidebar row: replace the hardcoded `#` + `slice(1)` at `Sidebar.tsx:37-47`; MainPane header: same replacement in the `<h1>`.)
+
+- [ ] **Step 2: Hover-reveal reactions.** The `+` trigger (`Reactions.tsx:92`) gets `className="rx-add"` moved to CSS-controlled visibility: default `opacity: 0`, revealed by `.msg-row:hover .rx-add, .rx-add:focus-visible, .rx-has-any .rx-add { opacity: 1 }` — find the message row's actual class (grep the message row wrapper class in `MessageList.tsx`) and use it. Existing reaction chips (non-zero counts) stay always-visible. Keyboard users keep access via `:focus-visible`. jsdom test: the button still exists in the DOM (a11y unchanged); visibility is CSS-only.
+
+- [ ] **Step 3: Human connection chip.** `MainPane.tsx` renders `Connection: open` (the `conn-dot` + description). Replace the copy: `open` → "Connected", `connecting` → "Connecting…", `closed` → "Offline — reconnecting". Test asserts the new strings.
+
+- [ ] **Step 4: Nickname copy.** `NetworkDirectory.tsx` nick step: label "NICK" → "NICKNAME"; helper line under the field: `This is your public name on this network. If it's taken, we'll add a number.` (plain text, `.dir-hint` class or the form's existing helper style — grep how the SetupWizard renders its password hint and reuse that class). Test: `getByLabelText(/nickname/i)` resolves.
+
+- [ ] **Step 5: First-boot log.** `firstAdminHint()` in `bootstrap-admin.ts` still prints the run-SQL instructions. Replace the message body with: `No admin yet — open http://localhost:<port> and the setup wizard will create the admin account.` Keep the function signature; update its test (`bootstrap-admin.test.ts`) to the new copy.
+
+- [ ] **Step 6: Land the stranded cheatsheet (WS-6 Task 6).** The component + test are complete in the working tree. Finish the three missing pieces:
+  1. `.cheat-*` styles in `app.css` next to the `.cp-*` block:
+
+```css
+/* ---- "?" shortcut cheatsheet overlay ---- */
+.cheat-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, 92vw);
+  max-height: 80vh;
+  overflow-y: auto;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: 0 40px 120px -20px var(--shadow-overlay, rgba(0,0,0,.8)), 0 0 0 1px var(--glow);
+  z-index: 901;
+  padding: 20px 22px;
+}
+.cheat-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 14px 0 6px;
+}
+.cheat-title:first-child { margin-top: 0; }
+.cheat-list { list-style: none; margin: 0; padding: 0; }
+.cheat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  padding: 2px 0;
+}
+.cheat-desc { font-size: 13px; color: var(--ink-1); }
+.cheat-cmd { font-family: var(--mono); font-size: 13px; color: var(--green); }
+.cheat-syntax { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+```
+
+  2. Mount in `AppShell.tsx` next to the palette: `const [cheatOpen, openCheat, closeCheat] = useCheatsheetShortcut()` and `<ShortcutCheatsheet open={cheatOpen} onClose={closeCheat} />`; extend `useCheatsheetShortcut`'s effect (in `ShortcutCheatsheet.tsx`) to also listen for the palette's event: `document.addEventListener('bool:open-cheatsheet', () => setOpen(true))` with cleanup, so the palette's "Keyboard shortcuts" row works.
+  3. Run its tests: `pnpm --filter @bool/client test -- src/components/ShortcutCheatsheet.test.tsx` → 6 pass. Also commit the previously-uncommitted `palette-commands.ts` one-liner (`/back` syntax hint) sitting in the tree.
+
+- [ ] **Step 7: Full client+server suites + typecheck + commit**
+
+```bash
+git add packages/client/src/components/Sidebar.tsx packages/client/src/components/MainPane.tsx packages/client/src/components/Reactions.tsx packages/client/src/components/NetworkDirectory.tsx packages/client/src/components/ShortcutCheatsheet.tsx packages/client/src/components/ShortcutCheatsheet.test.tsx packages/client/src/components/AppShell.tsx packages/client/src/palette-commands.ts packages/client/src/styles/app.css packages/server/src/bootstrap-admin.ts packages/server/src/bootstrap-admin.test.ts
+git commit -m "polish: ## sigils, hover reactions, human connection copy, nickname help, honest boot log, ? cheatsheet landed (audit POLISH batch)"
+```
+
+---
+
 ## Explicitly deferred (tracked, not in this plan)
 
-- **F4** connecting-progress surface & MOTD routing, **F5** channel browser (WS-5), **F6** link-preview observability/fix, **F7** no-history explainer, **F8** topic overlap, all POLISH items, WS-3 account menu, WS-8 a11y sweep, WS-6 Task 6 cheatsheet wiring (uncommitted in tree).
+- WS-3 account menu; WS-8 full a11y sweep (the popover/cheatsheet/browser tasks each carry their own a11y requirements inline); push-notification end-to-end verification (`notifier.ts`/`push-routes.ts` exist, untested in the audit); email field / password-reset story in the setup wizard.
 - Recomputing `unread` for the *selected* target after snapshot restore (v1: snapshot unread applies only to unselected targets — `select()` zeroes on click anyway).
+- A final whole-branch Ralph visual pass (desktop + 390px, all overlays) after Task 14 — run it as the review gate before merge.
 
 ## Self-Review
 
-- **Spec coverage:** B1→T1, B2→T3, B3→T4+T5, B4→T6, B5→already fixed+T8 guards it, B6→T2 (client half already committed in-audit), B7→T7, F1/F2/F3→T7, process findings→T8. Deferred items listed explicitly. ✓
+- **Spec coverage:** B1→T1, B2→T3, B3→T4+T5, B4→T6, B5→already fixed+T8 guards it, B6→T2 (client half already committed in-audit), B7→T7, F1/F2/F3→T7, F4→T10, F5→T11, F6→T12, F7/F8→T13, POLISH batch→T14, "no right click"→T9, process findings→T8. Only WS-3, WS-8, push verification, and the email/reset story remain deferred — each named. ✓
 - **Placeholder scan:** every code step carries real code; the three "mirror the existing pattern" steps (T2·S6, T4·S8, T5·S4) each name the exact file and the exact assertion to make, with a concrete confirm-first instruction — the WS-6 style that worked. ✓
 - **Type consistency:** `notice/setAway/invite/requestNames` names match across connection→manager→ws (T2); `upsertJoined/markParted/listJoined` match T4 usage; `sessionTargetsSchema`/`session:targets` consistent T5 client+server; `mentions?: number` optional everywhere (T7); smoke script consumes only messages defined in the protocol today plus T5's `session:targets`. ✓
-- **Honest risks:** (1) ergo image tag/default-config drift — pinned `:stable`, plaintext 6667 is its documented default; if it changes, the smoke fails loudly, which is the point. (2) better-auth signup endpoint shape is verified in T8·S2 before use, not assumed. (3) T4's rejoin-on-registered runs inside `persistingSink` before hub publish — join() on a just-registered connection is safe (irc-framework queues). (4) The `read_markers` column names in T5's SQL are flagged for verification against `schema.ts` before writing the JOIN.
+- **Honest risks:** (1) ergo image tag/default-config drift — pinned `:stable`, plaintext 6667 is its documented default; if it changes, the smoke fails loudly, which is the point. (2) better-auth signup endpoint shape is verified in T8·S2 before use, not assumed. (3) T4's rejoin-on-registered runs inside `persistingSink` before hub publish — join() on a just-registered connection is safe (irc-framework queues). (4) The `read_markers` column names in T5's SQL are flagged for verification against `schema.ts` before writing the JOIN. (5) T10 and T12 are diagnosis-first by design — the audit proved the *symptom* (no MOTD, no previews) but not the cause; each task reproduces through the real pipeline before fixing, and the reproduction becomes the regression test. (6) T13's Virtuoso header slot may not render in jsdom — the task names the fallback assertion. (7) Phase 2 tasks 9/11/13 include browser screenshots as evidence because jsdom cannot see positioning/visibility — the deferred-list names the final Ralph pass as the merge gate.
+- **Ordering:** Phase 1 first, in numeric order (T5 needs T4; T7's noise fix makes T10's console routing safe; T8 needs T4+T5). Phase 2 in numeric order (T9 before T14's polish touches the same files; T11 reuses T7's join-auto-open). CI (T8) lands before Phase 2 starts so every Phase-2 task runs under the reality gate.
