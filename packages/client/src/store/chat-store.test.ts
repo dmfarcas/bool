@@ -50,13 +50,18 @@ describe('chat store', () => {
   })
 
   it('sets connection to "open" when socket opens and "closed" when it closes', () => {
-    const { sock, open, close } = fakeSocket()
-    useChat.getState().init(() => sock)
-    expect(useChat.getState().connection).toBe('connecting')
-    open()
-    expect(useChat.getState().connection).toBe('open')
-    close()
-    expect(useChat.getState().connection).toBe('closed')
+    vi.useFakeTimers()
+    try {
+      const { sock, open, close } = fakeSocket()
+      useChat.getState().init(() => sock)
+      expect(useChat.getState().connection).toBe('connecting')
+      open()
+      expect(useChat.getState().connection).toBe('open')
+      close()
+      expect(useChat.getState().connection).toBe('closed')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('sets lastError on net:error', () => {

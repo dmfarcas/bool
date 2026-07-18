@@ -34,6 +34,7 @@ export function createWsClient(opts: {
   let retryTimer: ReturnType<typeof setTimeout> | null = null
 
   function connect(): void {
+    retryTimer = null
     const s = factory(opts.url)
     sock = s
 
