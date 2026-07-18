@@ -155,7 +155,7 @@ describe('ws irc integration', () => {
     expect(lastClient.say).toHaveBeenCalledWith('#x', 'hello')
   }, 10000)
 
-  it('chat:send{notice:true}, user:away, and chan:names:req reach the IRC client (audit B6)', async () => {
+  it('chat:send{notice:true}, user:away, chan:names:req, and user:invite reach the IRC client (audit B6)', async () => {
     const msgs = await collect(
       cookie,
       (ws) => {
@@ -176,6 +176,7 @@ describe('ws irc integration', () => {
         ws.send(JSON.stringify({ type: 'chat:send', networkId: netId, target: 'ada', text: 'heads up', notice: true }))
         ws.send(JSON.stringify({ type: 'user:away', networkId: netId, message: 'brb' }))
         ws.send(JSON.stringify({ type: 'chan:names:req', networkId: netId, channel: '#x' }))
+        ws.send(JSON.stringify({ type: 'user:invite', networkId: netId, nick: 'ada', channel: '#x' }))
         // No server->client ack for the above; gate on a subsequent join event instead.
         ws.send(JSON.stringify({ type: 'chan:join', networkId: netId, channel: '#x' }))
       },
@@ -186,9 +187,10 @@ describe('ws irc integration', () => {
     expect(lastClient.say).not.toHaveBeenCalledWith('ada', 'heads up')
     expect(lastClient.raw).toHaveBeenCalledWith('AWAY :brb')
     expect(lastClient.raw).toHaveBeenCalledWith('NAMES #x')
+    expect(lastClient.raw).toHaveBeenCalledWith('INVITE ada #x')
   }, 10000)
 
-  it('replies net:error for notice/away/names when the network is not connected (audit B6)', async () => {
+  it('replies net:error for notice/away/names/invite when the network is not connected (audit B6)', async () => {
     const msgs = await collect(
       cookie,
       (ws) => {
@@ -208,11 +210,12 @@ describe('ws irc integration', () => {
         ws.send(JSON.stringify({ type: 'chat:send', networkId: netId, target: 'ada', text: 'heads up', notice: true }))
         ws.send(JSON.stringify({ type: 'user:away', networkId: netId, message: 'brb' }))
         ws.send(JSON.stringify({ type: 'chan:names:req', networkId: netId, channel: '#x' }))
+        ws.send(JSON.stringify({ type: 'user:invite', networkId: netId, nick: 'ada', channel: '#x' }))
       },
-      (m) => m.filter((x) => x.type === 'net:error' && x.networkId === netId).length >= 3,
+      (m) => m.filter((x) => x.type === 'net:error' && x.networkId === netId).length >= 4,
     )
     const errors = after.filter((m) => m.type === 'net:error' && m.networkId === netId)
-    expect(errors).toHaveLength(3)
+    expect(errors).toHaveLength(4)
     for (const e of errors) {
       expect(e.networkId).toBe(netId)
       expect(e.message).toBe('not connected')
