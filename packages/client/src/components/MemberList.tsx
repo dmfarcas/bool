@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { useChat } from '../store/chat-store.js'
 import type { NameEntry } from '../store/types.js'
 import { EmptyState } from './primitives/EmptyState.js'
@@ -101,7 +101,9 @@ export function MemberList({ collapsed = false, onToggleCollapse }: MemberListPr
   const selected = useChat((s) => s.selected)
   const targets = useChat((s) => s.targets)
   const networks = useChat((s) => s.networks)
-  const [pop, setPop] = useState<{ nick: string; x: number; y: number } | null>(null)
+  const [pop, setPop] = useState<
+    { networkId: number; channel: string; isChannel: boolean; canOp: boolean; nick: string; x: number; y: number } | null
+  >(null)
 
   const target = selected != null ? targets[selected] : null
   const names = target?.names ?? []
@@ -113,11 +115,20 @@ export function MemberList({ collapsed = false, onToggleCollapse }: MemberListPr
   const totalCount = names.length
 
   const nid = selected != null ? Number(selected.slice(0, selected.indexOf(':'))) : null
+  const isChannel = target?.kind === 'channel'
   const ownNick = nid != null ? networks[nid]?.nick : undefined
   const canOp = names.find((n) => n.nick === ownNick)?.modes.includes('o') ?? false
 
+  // Close a stale popover the instant the selected target changes — belt-and-suspenders on top
+  // of the frozen click-time snapshot below (matches MessageList).
+  useEffect(() => {
+    setPop(null)
+  }, [selected])
+
   const openPopover = (entry: NameEntry, e: MouseEvent<HTMLButtonElement>) => {
-    setPop({ nick: entry.nick, x: e.clientX, y: e.clientY })
+    if (nid == null || target == null) return
+    // Freeze the full channel context at click time from the CURRENT selected target.
+    setPop({ networkId: nid, channel: target.target, isChannel, canOp, nick: entry.nick, x: e.clientX, y: e.clientY })
   }
 
   return (
@@ -186,11 +197,13 @@ export function MemberList({ collapsed = false, onToggleCollapse }: MemberListPr
           />
         </div>
       ))}
-      {pop && nid != null && (
+      {pop && (
         <UserPopover
-          networkId={nid}
+          networkId={pop.networkId}
+          channel={pop.channel}
+          isChannel={pop.isChannel}
+          canOp={pop.canOp}
           nick={pop.nick}
-          canOp={canOp}
           anchor={pop}
           onClose={() => setPop(null)}
         />

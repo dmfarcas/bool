@@ -2,17 +2,21 @@ import { useEffect, useRef } from 'react'
 import { useChat } from '../store/chat-store.js'
 
 export interface UserPopoverProps {
+  /** Frozen at click time from the live `selected` target — never re-derived inside this component. */
   networkId: number
-  nick: string
+  /** Frozen channel name (empty string for non-channel targets). */
+  channel: string
+  /** Frozen: was the target a channel (vs. a PM/status) at click time? Gates all channel-only actions. */
+  isChannel: boolean
+  /** Frozen: did we hold op in that channel at click time? */
   canOp: boolean
+  nick: string
   anchor: { x: number; y: number }
   onClose: () => void
 }
 
-export function UserPopover({ networkId, nick, canOp, anchor, onClose }: UserPopoverProps) {
+export function UserPopover({ networkId, channel, isChannel, canOp, nick, anchor, onClose }: UserPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const selected = useChat((s) => s.selected)
-  const channel = selected?.startsWith(`${networkId}:`) ? selected.slice(selected.indexOf(':') + 1) : ''
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -28,9 +32,11 @@ export function UserPopover({ networkId, nick, canOp, anchor, onClose }: UserPop
   const items: Array<{ label: string; onClick: () => void }> = [
     { label: 'Message', onClick: run(() => store().openDm(networkId, nick)) },
     { label: 'Whois', onClick: run(() => store().whois(networkId, nick)) },
-    { label: 'Invite to channel…', onClick: run(() => store().invite(networkId, nick, channel)) },
   ]
-  if (canOp) {
+  if (isChannel) {
+    items.push({ label: 'Invite to channel…', onClick: run(() => store().invite(networkId, nick, channel)) })
+  }
+  if (isChannel && canOp) {
     items.push(
       { label: 'Op', onClick: run(() => store().setMode(networkId, channel, '+o', nick)) },
       { label: 'Deop', onClick: run(() => store().setMode(networkId, channel, '-o', nick)) },

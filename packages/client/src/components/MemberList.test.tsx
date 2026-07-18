@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import { MemberList } from './MemberList.js'
 
@@ -91,6 +91,28 @@ describe('MemberList', () => {
     expect(screen.getByRole('menu', { name: /phillmac/i })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Message' }))
     expect(useChat.getState().selected).toBe(targetKey(1, 'phillmac'))
+  })
+
+  // Task 9 review fix: the popover's channel context is frozen at click time from the CURRENT
+  // selected target — Kick must fire with the concrete channel, never an empty/stale one.
+  it('op action from the popover dispatches with the concrete selected channel', () => {
+    seedWithNames()
+    useChat.setState({ networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ChanServ', connected: true } } })
+    const kick = vi.spyOn(useChat.getState(), 'kick').mockImplementation(() => {})
+    render(<MemberList />)
+    fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Kick' }))
+    expect(kick).toHaveBeenCalledWith(1, '#python', 'phillmac')
+    kick.mockRestore()
+  })
+
+  it('closes the popover when the selected target changes (e.g. a keyboard-driven selection)', () => {
+    seedWithNames()
+    render(<MemberList />)
+    fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))
+    expect(screen.getByRole('menu', { name: /phillmac/i })).toBeInTheDocument()
+    act(() => { useChat.setState({ selected: targetKey(1, '#other') }) })
+    expect(screen.queryByRole('menu', { name: /phillmac/i })).not.toBeInTheDocument()
   })
 
   it('collapse toggle button hides the member list body', () => {

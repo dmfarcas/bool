@@ -26,12 +26,22 @@ export function MessageList() {
   // Debounce timer for marking read on incoming messages
   const markReadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [loadingHistory, setLoadingHistory] = useState(false)
-  const [pop, setPop] = useState<{ networkId: number; nick: string; x: number; y: number } | null>(null)
+  const [pop, setPop] = useState<
+    { networkId: number; channel: string; isChannel: boolean; canOp: boolean; nick: string; x: number; y: number } | null
+  >(null)
 
   const nid = selected != null ? Number(selected.slice(0, selected.indexOf(':'))) : null
   const selectedTarget = selected != null ? targets[selected] : null
   const ownNick = nid != null ? networks[nid]?.nick : undefined
+  const isChannel = selectedTarget?.kind === 'channel'
   const canOp = (selectedTarget?.names ?? []).find((n) => n.nick === ownNick)?.modes.includes('o') ?? false
+
+  // A stale popover must never act on a context that no longer matches what the user clicked —
+  // close it the instant the selected target changes (covers keyboard-driven selection changes,
+  // e.g. Cmd-K, which fire no mousedown and so never trigger the popover's outside-click-close).
+  useEffect(() => {
+    setPop(null)
+  }, [selected])
 
   // When selected target changes: load history + mark read immediately (no debounce)
   useEffect(() => {
@@ -89,7 +99,13 @@ export function MessageList() {
         key={msg.id}
         msg={msg}
         grouped={grouped}
-        onNickClick={(nick, x, y) => setPop({ networkId: msg.networkId, nick, x, y })}
+        onNickClick={(nick, x, y) => {
+          if (nid == null) return
+          // Freeze the full channel context (networkId, channel, isChannel, canOp) at click time
+          // from the CURRENT selected target — never from the clicked message's own networkId,
+          // and never re-derived later from a live store value.
+          setPop({ networkId: nid, channel: selectedTarget?.target ?? '', isChannel, canOp, nick, x, y })
+        }}
       />
     )
   }
@@ -140,8 +156,10 @@ export function MessageList() {
       {pop && (
         <UserPopover
           networkId={pop.networkId}
+          channel={pop.channel}
+          isChannel={pop.isChannel}
+          canOp={pop.canOp}
           nick={pop.nick}
-          canOp={canOp}
           anchor={pop}
           onClose={() => setPop(null)}
         />
