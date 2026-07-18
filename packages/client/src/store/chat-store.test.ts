@@ -325,6 +325,59 @@ describe('chat-store — WS-6 command actions', () => {
     expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:names:req', networkId: 1, channel: '#dev' }))
   })
 
+  // --- join opens channel (F1) ---
+  it('join() selects the channel once the server confirms our join', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().join(1, '#dev')
+    // server confirms:
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    expect(useChat.getState().selected).toBe('1:#dev')
+  })
+
+  it('a rejoin replayed by the server does NOT yank selection', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().select('1:#other')
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    expect(useChat.getState().selected).toBe('1:#other')
+  })
+
+  // --- mentions (F2) ---
+  it('counts a mention when an unselected channel message contains our nick', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    emitServer({ type: 'chat:msg', networkId: 1, target: '#dev', from: 'ada', kind: 'privmsg', text: 'hey me: look', self: false })
+    const t = useChat.getState().targets['1:#dev']!
+    expect(t.unread).toBe(1)
+    expect(t.mentions).toBe(1)
+  })
+
+  it('does not count substring false-positives (nick "me" inside "some")', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    emitServer({ type: 'chat:msg', networkId: 1, target: '#dev', from: 'ada', kind: 'privmsg', text: 'awesome stuff', self: false })
+    expect(useChat.getState().targets['1:#dev']!.mentions ?? 0).toBe(0)
+  })
+
+  it('select() clears mentions along with unread', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    emitServer({ type: 'chat:msg', networkId: 1, target: '#dev', from: 'ada', kind: 'privmsg', text: 'hey me: look', self: false })
+    expect(useChat.getState().targets['1:#dev']!.mentions).toBe(1)
+    useChat.getState().select('1:#dev')
+    expect(useChat.getState().targets['1:#dev']!.unread).toBe(0)
+    expect(useChat.getState().targets['1:#dev']!.mentions).toBe(0)
+  })
+
   // --- session:targets ---
   it('session:targets creates missing targets but never clobbers live ones', () => {
     const { sock, emitServer, open } = fakeSocket()

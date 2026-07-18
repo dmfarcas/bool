@@ -11,11 +11,13 @@ import { EmptyState } from './primitives/EmptyState.js'
 export interface MainPaneProps {
   drawerOpen?: boolean
   onToggleDrawer?: () => void
+  onOpenNetworkSettings?: () => void
 }
 
-export function MainPane({ drawerOpen = false, onToggleDrawer }: MainPaneProps = {}) {
+export function MainPane({ drawerOpen = false, onToggleDrawer, onOpenNetworkSettings }: MainPaneProps = {}) {
   const selected = useChat((s) => s.selected)
   const targets = useChat((s) => s.targets)
+  const networks = useChat((s) => s.networks)
   const send = useChat((s) => s.send)
   const [showAppearance, setShowAppearance] = useState(false)
   const appearanceRef = useRef<HTMLDivElement>(null)
@@ -124,10 +126,20 @@ export function MainPane({ drawerOpen = false, onToggleDrawer }: MainPaneProps =
         </div>
       ) : (
         <div className="msgs-empty-wrap">
-          <EmptyState
-            title="Pick a channel to start chatting"
-            description="Choose a channel or direct message from the sidebar, or press ⌘K to jump anywhere."
-          />
+          {Object.keys(networks).length === 0 ? (
+            <EmptyState
+              title="Connect to a network to get started"
+              description="bool talks to IRC networks — communities full of channels. Pick one from the directory and you'll be chatting in under a minute."
+              action={onOpenNetworkSettings
+                ? { label: 'Browse networks', onClick: onOpenNetworkSettings }
+                : undefined}
+            />
+          ) : (
+            <EmptyState
+              title="Pick a channel to start chatting"
+              description="Choose a channel or direct message from the sidebar, or press ⌘K to jump anywhere."
+            />
+          )}
         </div>
       )}
     </main>

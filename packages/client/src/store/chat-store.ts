@@ -54,9 +54,26 @@ function mergeMessages(existing: StoredMsg[], incoming: StoredMsg[]): StoredMsg[
   return all.length > 500 ? all.slice(all.length - 500) : all
 }
 
+// Set by the join() action when the user initiates a join; matched (and
+// cleared) by the chan:join reducer once the server confirms it, so the
+// resulting select() only fires for user-initiated joins — not for a
+// server-replayed rejoin on reconnect/boot (Task 4's session resume).
+let _pendingJoin: string | null = null
+
 function inferKind(target: string): TargetKind {
   if (target === '*') return 'status'
   return target.startsWith('#') || target.startsWith('&') ? 'channel' : 'pm'
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function mentionsNick(body: string, nick: string | undefined): boolean {
+  if (!nick) return false
+  // IRC nick boundary: not preceded/followed by nick-ish chars ([A-Za-z0-9_\-\[\]\\^{}|`]).
+  const nickChar = 'A-Za-z0-9_\\-\\[\\]\\\\^{}|`'
+  return new RegExp(`(^|[^${nickChar}])${escapeRegExp(nick)}([^${nickChar}]|$)`, 'i').test(body)
 }
 
 function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<ChatState> {
@@ -113,6 +130,10 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       const shouldBumpUnread = !msg.self && !isSelected
       const unread = (existingTarget?.unread ?? 0) + (shouldBumpUnread ? 1 : 0)
 
+      const ownNick = state.networks[msg.networkId]?.nick
+      const isMention = shouldBumpUnread && msg.kind !== 'notice' && mentionsNick(msg.text, ownNick)
+      const mentions = (existingTarget?.mentions ?? 0) + (isMention ? 1 : 0)
+
       return {
         messages: { ...state.messages, [key]: newMessages },
         targets: {
@@ -122,6 +143,7 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
             target: msg.target,
             kind: inferKind(msg.target),
             unread,
+            mentions,
             names: existingTarget?.names,
             topic: existingTarget?.topic,
           },
@@ -170,7 +192,10 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       const existing = state.targets[key]
       if (msg.self) {
         // We joined the channel — ensure target exists
+        const select = _pendingJoin === key.toLowerCase()
+        if (select) _pendingJoin = null
         return {
+          ...(select ? { selected: key } : {}),
           targets: {
             ...state.targets,
             [key]: existing ?? {
@@ -378,6 +403,7 @@ function createActions(
     },
 
     join(networkId: number, channel: string) {
+      _pendingJoin = targetKey(networkId, channel).toLowerCase()
       _send?.({ type: 'chan:join', networkId, channel })
     },
 
@@ -449,11 +475,11 @@ function createActions(
 
     select(key: string) {
       set({ selected: key })
-      // Clear unread for the selected target
+      // Clear unread (and mentions) for the selected target
       const targets = get().targets
       const t = targets[key]
-      if (t && t.unread > 0) {
-        set({ targets: { ...targets, [key]: { ...t, unread: 0 } } })
+      if (t && (t.unread > 0 || (t.mentions ?? 0) > 0)) {
+        set({ targets: { ...targets, [key]: { ...t, unread: 0, mentions: 0 } } })
       }
     },
 
@@ -493,7 +519,7 @@ function createActions(
         return {
           readMarkers: { ...state.readMarkers, [key]: ts },
           targets: t
-            ? { ...state.targets, [key]: { ...t, unread: 0 } }
+            ? { ...state.targets, [key]: { ...t, unread: 0, mentions: 0 } }
             : state.targets,
         }
       })

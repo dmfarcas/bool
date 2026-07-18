@@ -148,6 +148,16 @@ describe('CommandPalette', () => {
     document.removeEventListener('bool:open-search', handler)
   })
 
+  it('offers an "Add a network" action that fires bool:open-network-dir', () => {
+    seedStore()
+    const spy = vi.fn()
+    document.addEventListener('bool:open-network-dir', spy)
+    render(<CommandPalette open onClose={() => {}} />)
+    fireEvent.click(screen.getByText('Add a network'))
+    expect(spy).toHaveBeenCalled()
+    document.removeEventListener('bool:open-network-dir', spy)
+  })
+
   it('offers an inline Join action for a channel that is not open, and joins it', async () => {
     seedStore()
     const joinSpy = vi.spyOn(useChat.getState(), 'join').mockImplementation(() => {})

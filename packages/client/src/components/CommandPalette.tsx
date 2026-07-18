@@ -491,6 +491,22 @@ export function CommandPalette({ open, onClose, onOpenSearch, onOpenCheatsheet }
                   <Kbd keys={['?']} />
                 </CommandItem>
 
+                {/* Add a network — routes newcomers with zero networks to the directory */}
+                <CommandItem
+                  id={optionId('add-network')}
+                  {...({ role: 'option' } as any)}
+                  value="add-network"
+                  onSelect={() => { document.dispatchEvent(new CustomEvent('bool:open-network-dir')); onClose() }}
+                  className="cp-item"
+                  keywords={['add', 'network', 'connect', 'server', 'irc', 'join']}
+                >
+                  <span className="cp-icon cp-icon-act" aria-hidden>+</span>
+                  <span className="cp-main">
+                    <span className="cp-name">Add a network</span>
+                    <span className="cp-sub">Browse the network directory</span>
+                  </span>
+                </CommandItem>
+
                 {/* Sign out */}
                 <CommandItem
                   id={optionId('sign-out')}

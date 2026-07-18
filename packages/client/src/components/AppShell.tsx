@@ -49,12 +49,31 @@ export function AppShell() {
   const openNetworkSettings = useCallback(() => setNetworkSettingsOpen(true), [])
   const closeNetworkSettings = useCallback(() => setNetworkSettingsOpen(false), [])
 
+  // bool:open-network-dir mirrors bool:open-search — CommandPalette's "Add a
+  // network" action (and the zero-state CTA) dispatch it on document.
+  useEffect(() => {
+    const onOpenDir = () => setNetworkSettingsOpen(true)
+    document.addEventListener('bool:open-network-dir', onOpenDir)
+    return () => document.removeEventListener('bool:open-network-dir', onOpenDir)
+  }, [])
+
   const selected = useChat((s) => s.selected)
 
   // Close the mobile drawer whenever a channel is selected
   useEffect(() => {
     setDrawerOpen(false)
   }, [selected])
+
+  // Tab-title unread/mention counts (F2/F3) — server/status noise is excluded.
+  const unreadTotal = useChat((s) =>
+    Object.values(s.targets).reduce((n, t) => (t.kind === 'status' ? n : n + t.unread), 0))
+  const mentionTotal = useChat((s) =>
+    Object.values(s.targets).reduce((n, t) => (t.kind === 'status' ? n : n + (t.mentions ?? 0)), 0))
+
+  useEffect(() => {
+    document.title = mentionTotal > 0 ? `(${mentionTotal}) • bool`
+      : unreadTotal > 0 ? `(${unreadTotal}) bool` : 'bool'
+  }, [unreadTotal, mentionTotal])
 
   const onToggleDrawer = useCallback(() => setDrawerOpen((v) => !v), [])
   const onToggleMembers = useCallback(() => setMembersCollapsed((v) => !v), [])
@@ -79,7 +98,7 @@ export function AppShell() {
       <Sidebar onOpenNetworkSettings={openNetworkSettings} />
 
       {/* Center message pane */}
-      <MainPane drawerOpen={drawerOpen} onToggleDrawer={onToggleDrawer} />
+      <MainPane drawerOpen={drawerOpen} onToggleDrawer={onToggleDrawer} onOpenNetworkSettings={openNetworkSettings} />
 
       {/* Right member pane */}
       <aside className={`members${membersCollapsed ? ' members-collapsed' : ''}`} aria-label="Members">

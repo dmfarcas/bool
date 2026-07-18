@@ -126,6 +126,55 @@ describe('Sidebar — join affordance + server group', () => {
     expect(sockSend).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:join', networkId: 1, channel: '#newchan' }))
   })
 
+  it('rail badge excludes server/status noise', () => {
+    seedWithSocket()
+    useChat.setState({
+      targets: {
+        ...useChat.getState().targets,
+        [targetKey(1, '*')]: {
+          networkId: 1,
+          target: '*',
+          kind: 'status',
+          unread: 4,
+        },
+        [targetKey(1, '#dev')]: {
+          networkId: 1,
+          target: '#dev',
+          kind: 'channel',
+          unread: 2,
+        },
+      },
+    })
+    renderSidebar()
+    // Rail badge and channel-row badge both render "2" — disambiguate by class,
+    // mirroring the "shows an unread badge" test's convention above.
+    const twos = screen.getAllByText('2')
+    const railBadge = twos.find((el) => el.classList.contains('badge'))
+    expect(railBadge).toBeInTheDocument() // rail badge = 2, not 6
+    expect(screen.queryByText('6')).not.toBeInTheDocument()
+  })
+
+  it('a channel with mentions gets the mention badge class', () => {
+    seedWithSocket()
+    useChat.setState({
+      targets: {
+        ...useChat.getState().targets,
+        [targetKey(1, '#dev')]: {
+          networkId: 1,
+          target: '#dev',
+          kind: 'channel',
+          unread: 2,
+          mentions: 1,
+        },
+      },
+    })
+    renderSidebar()
+    const twos = screen.getAllByText('2')
+    const channelBadge = twos.find((el) => el.classList.contains('b'))
+    expect(channelBadge).toBeInTheDocument()
+    expect(channelBadge!.className).toContain('mention')
+  })
+
   it('renders a Server group for the * status target', () => {
     seedWithSocket()
     useChat.setState({

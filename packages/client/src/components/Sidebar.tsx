@@ -46,7 +46,7 @@ function ChannelRow({
       )}
       <span className="name">{isChannel ? target.target.slice(1) : target.target}</span>
       {hasUnread && (
-        <span className="b">{target.unread}</span>
+        <span className={`b${(target.mentions ?? 0) > 0 ? ' mention' : ''}`}>{target.unread}</span>
       )}
     </button>
   )
@@ -191,7 +191,7 @@ export function Sidebar({ onOpenNetworkSettings }: SidebarProps = {}) {
   // Total unread per network for rail badges
   function networkUnread(netId: number): number {
     return targetList
-      .filter((t) => t.networkId === netId)
+      .filter((t) => t.networkId === netId && t.kind !== 'status')
       .reduce((sum, t) => sum + t.unread, 0)
   }
 

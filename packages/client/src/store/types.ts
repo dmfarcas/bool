@@ -26,6 +26,8 @@ export interface TargetState {
   unread: number
   names?: NameEntry[]
   topic?: string
+  /** Count of unread messages that mention our nick (subset of `unread`). */
+  mentions?: number
 }
 
 export interface NetworkState {
