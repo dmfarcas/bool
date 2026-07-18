@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { getDb } from '../db.js'
 import { ensureAppSchema } from '../schema.js'
-import { createNetwork } from '../networks.js'
+import { createNetwork, setAutoConnect } from '../networks.js'
+import { listJoined } from '../channel-state.js'
 import { IrcManager } from './manager.js'
 import type { IrcClientLike } from './connection.js'
 import type { ServerMessage } from '@bool/shared'
@@ -85,5 +86,47 @@ describe('IrcManager', () => {
 
     expect(mgr.getConnection('userDN', net.id)).toBeUndefined()
     expect(mgr.isConnected('userDN', net.id)).toBe(false)
+  })
+
+  it('persists self-joins/parts and rejoins persisted channels on (re)registration', () => {
+    const clients: any[] = []
+    const mgr = new IrcManager(() => {
+      const c = fakeClient()
+      clients.push(c)
+      return c
+    })
+    const net = createNetwork('userResume', { name: 'TestNet', host: 'h', port: 6697, tls: true, nick: 'bool' })
+    mgr.connectNetwork('userResume', net.id)
+    const client = clients[0]
+
+    // Self-join #a is persisted.
+    client.emit('join', { channel: '#a', nick: 'bool' })
+    expect(listJoined(net.id)).toContain('#a')
+
+    // Self-part #a removes it from the persisted set.
+    client.emit('part', { channel: '#a', nick: 'bool' })
+    expect(listJoined(net.id)).not.toContain('#a')
+
+    // Rejoin #a, then simulate a reconnect (a second 'registered' emission) —
+    // the manager should replay every persisted channel by calling join() again.
+    client.emit('join', { channel: '#a', nick: 'bool' })
+    client.join.mockClear()
+    client.emit('registered', { nick: 'bool' })
+    expect(client.join).toHaveBeenCalledWith('#a')
+  })
+
+  it('resumeAll reconnects every network flagged auto_connect', () => {
+    const clients: any[] = []
+    const mgr = new IrcManager(() => {
+      const c = fakeClient()
+      clients.push(c)
+      return c
+    })
+    const net = createNetwork('userAutoConn', { name: 'TestNet', host: 'h', port: 6697, tls: true, nick: 'bool' })
+    setAutoConnect('userAutoConn', net.id, true)
+
+    mgr.resumeAll()
+
+    expect(mgr.isConnected('userAutoConn', net.id)).toBe(true)
   })
 })

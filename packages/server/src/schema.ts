@@ -87,4 +87,10 @@ export function ensureAppSchema(db: Database.Database): void {
   } catch (e: any) {
     if (!e?.message?.includes('duplicate column name')) throw e
   }
+
+  // auto_connect: 1 = operator had this network connected; resume it on boot.
+  const cols = db.prepare(`PRAGMA table_info(networks)`).all() as { name: string }[]
+  if (!cols.some((c) => c.name === 'auto_connect')) {
+    db.exec(`ALTER TABLE networks ADD COLUMN auto_connect INTEGER NOT NULL DEFAULT 0`)
+  }
 }

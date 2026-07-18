@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { parseClientMessage, PROTOCOL_VERSION, type ServerMessage } from '@bool/shared'
 import { getSessionFromHeaders } from './auth-routes.js'
 import { hub, ircManager } from './irc/singleton.js'
-import { createNetwork, removeNetwork, listNetworks } from './networks.js'
+import { createNetwork, removeNetwork, listNetworks, setAutoConnect } from './networks.js'
 import { searchMessages, getHistory } from './messages.js'
 import { setReadMarker, listReadMarkers } from './read-markers.js'
 
@@ -76,9 +76,11 @@ export function registerWebSocket(app: FastifyInstance): void {
           break
         case 'net:connect':
           ircManager.connectNetwork(userId, msg.networkId)
+          setAutoConnect(userId, msg.networkId, true)
           break
         case 'net:disconnect':
           ircManager.disconnectNetwork(userId, msg.networkId)
+          setAutoConnect(userId, msg.networkId, false)
           sendNetList()
           break
         case 'chan:join':

@@ -3,6 +3,7 @@ import { firstAdminHint } from './bootstrap-admin.js'
 import { getDb } from './db.js'
 import { ensureAppSchema } from './schema.js'
 import { runRetention } from './retention.js'
+import { ircManager } from './irc/singleton.js'
 
 export function startRetention(intervalMs = 6 * 60 * 60 * 1000): NodeJS.Timeout {
   const tick = () => {
@@ -39,6 +40,7 @@ app
         console.log(firstAdminHint())
       }
       startRetention()
+      ircManager.resumeAll()
     } catch {
       // eslint-disable-next-line no-console
       console.log(
