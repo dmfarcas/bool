@@ -405,7 +405,9 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
+  flex: none;
   min-width: 0;
+  max-width: 40%;
 }
 
 .topbar .ch h1 {
@@ -430,6 +432,7 @@
   white-space: nowrap;
   border-left: 1px solid var(--line);
   padding-left: 12px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -1454,6 +1457,20 @@
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+
+/* Channel-entry orientation note (audit F7): rendered as the Virtuoso header
+   so it sits above the first message without faking a data row. */
+.msgs-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.msgs-start-line { flex: 1; height: 1px; background: var(--line); }
 
 /* ---- Message rows ---- */
 .msg,

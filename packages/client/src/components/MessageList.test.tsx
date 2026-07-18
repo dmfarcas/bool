@@ -153,6 +153,21 @@ describe('MessageList — empty state', () => {
   })
 })
 
+describe('MessageList — history-start orientation note (audit F7)', () => {
+  it('shows a history-start note at the top of a channel with messages', () => {
+    seedChannel([msg({ id: 1, sender: 'ada', body: 'hello', ts: 1_700_000_000_000 })])
+    render(<MessageList />)
+    expect(screen.getByText(/beginning of your history in/i)).toBeInTheDocument()
+  })
+
+  it('names the channel and explains why history starts here', () => {
+    seedChannel([msg({ id: 1, sender: 'ada', body: 'hello', ts: 1_700_000_000_000 })])
+    render(<MessageList />)
+    expect(screen.getByText(/beginning of your history in #bool/i)).toBeInTheDocument()
+    expect(screen.getByText(/irc shows messages from the moment you joined/i)).toBeInTheDocument()
+  })
+})
+
 describe('MessageList — history load on select (restored/session:targets targets)', () => {
   it('selecting a target with zero messages sends history:request', () => {
     const { sock, open } = fakeSocket()
