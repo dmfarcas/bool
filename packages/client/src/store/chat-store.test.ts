@@ -52,6 +52,15 @@ describe('chat store', () => {
     expect(useChat.getState().networks[1]!.connected).toBe(false)
   })
 
+  it('net:state stores the negotiated caps on the network (Task 16)', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'me', caps: ['away-notify', 'message-tags'] })
+    expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
+  })
+
   it('send() posts a chat:send for the selected target', () => {
     const { sock, open } = fakeSocket()
     useChat.getState().init(() => sock)
@@ -530,6 +539,40 @@ describe('chat-store — join/part/quit render as system lines (Task 15)', () =>
     const notInMsgs = useChat.getState().messages[notInKey] ?? []
     expect(inMsgs.some((m) => m.kind === 'system' && /ada quit \(Ping timeout\)/.test(m.body))).toBe(true)
     expect(notInMsgs.some((m) => m.kind === 'system')).toBe(false)
+  })
+
+  it('presence:away flips the away flag on every matching names entry across the network (Task 16)', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key1 = targetKey(1, '#dev')
+    const key2 = targetKey(1, '#other')
+    useChat.setState({
+      targets: {
+        [key1]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }, { nick: 'bob', modes: [] }] },
+        [key2]: { networkId: 1, target: '#other', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] },
+      },
+    })
+    emitServer({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })
+    expect(useChat.getState().targets[key1]!.names).toEqual([{ nick: 'ada', modes: [], away: true }, { nick: 'bob', modes: [] }])
+    expect(useChat.getState().targets[key2]!.names).toEqual([{ nick: 'ada', modes: [], away: true }])
+
+    emitServer({ type: 'presence:away', networkId: 1, nick: 'ada', away: false })
+    expect(useChat.getState().targets[key1]!.names).toEqual([{ nick: 'ada', modes: [], away: false }, { nick: 'bob', modes: [] }])
+  })
+
+  it('presence:away does not touch targets on other networks', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const otherNetKey = targetKey(2, '#dev')
+    useChat.setState({
+      targets: {
+        [otherNetKey]: { networkId: 2, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] },
+      },
+    })
+    emitServer({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })
+    expect(useChat.getState().targets[otherNetKey]!.names).toEqual([{ nick: 'ada', modes: [] }])
   })
 })
 

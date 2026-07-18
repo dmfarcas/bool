@@ -36,4 +36,22 @@ describe('irc protocol messages', () => {
     expect(() => parseClientMessage(JSON.stringify({ type: 'net:nope' }))).toThrow()
     expect(() => parseClientMessage(JSON.stringify({ type: 'net:add', name: 'x' }))).toThrow()
   })
+
+  it('parses presence:away for both away and back', () => {
+    expect(
+      parseServerMessage(JSON.stringify({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })),
+    ).toMatchObject({ type: 'presence:away', nick: 'ada', away: true })
+    expect(
+      parseServerMessage(JSON.stringify({ type: 'presence:away', networkId: 1, nick: 'ada', away: false })),
+    ).toMatchObject({ type: 'presence:away', nick: 'ada', away: false })
+  })
+
+  it('parses net:state with optional caps', () => {
+    const m = parseServerMessage(
+      JSON.stringify({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'bool', caps: ['away-notify', 'server-time'] }),
+    )
+    expect(m).toMatchObject({ type: 'net:state', caps: ['away-notify', 'server-time'] })
+    // caps stays optional — net:state without it still parses
+    expect(parseServerMessage(JSON.stringify({ type: 'net:state', networkId: 1, name: 'Libera', state: 'connecting' })).type).toBe('net:state')
+  })
 })

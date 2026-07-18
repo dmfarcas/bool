@@ -80,6 +80,8 @@ export const netStateSchema = z.object({
   name: z.string(),
   state: z.enum(['connecting', 'registered', 'reconnecting', 'closed']),
   nick: z.string().optional(),
+  /** Negotiated IRCv3 caps (client.network.cap.enabled), set on registration. */
+  caps: z.array(z.string()).optional(),
 })
 export const netListSchema = z.object({
   type: z.literal('net:list'),
@@ -120,6 +122,7 @@ export const chanPartEvtSchema = z.object({ type: z.literal('chan:part'), networ
 export const chanTopicSchema = z.object({ type: z.literal('chan:topic'), networkId: z.number().int(), channel: z.string(), topic: z.string() })
 export const presenceQuitSchema = z.object({ type: z.literal('presence:quit'), networkId: z.number().int(), nick: z.string(), reason: z.string().optional() })
 export const presenceNickSchema = z.object({ type: z.literal('presence:nick'), networkId: z.number().int(), oldNick: z.string(), newNick: z.string() })
+export const presenceAwaySchema = z.object({ type: z.literal('presence:away'), networkId: z.number().int(), nick: z.string(), away: z.boolean() })
 
 export const storedMsgSchema = z.object({
   id: z.number().int(),
@@ -180,7 +183,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   welcomeSchema, pongSchema, errorSchema,
   netStateSchema, netListSchema, netErrorSchema,
   chatMsgSchema, chanNamesSchema, chanJoinEvtSchema, chanPartEvtSchema, chanTopicSchema,
-  presenceQuitSchema, presenceNickSchema,
+  presenceQuitSchema, presenceNickSchema, presenceAwaySchema,
   searchResultsSchema, historyBatchSchema,
   readUpdateSchema, readListSchema,
   typingUpdateSchema, reactUpdateSchema,

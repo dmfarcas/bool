@@ -115,6 +115,36 @@ describe('MemberList', () => {
     expect(screen.queryByRole('menu', { name: /phillmac/i })).not.toBeInTheDocument()
   })
 
+  it('dims away members with the .away class (Task 16)', () => {
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
+      },
+      targets: {
+        [KEY]: {
+          networkId: 1,
+          target: '#python',
+          kind: 'channel',
+          unread: 0,
+          names: [
+            { nick: 'ChanServ', modes: ['o', '@'] },
+            { nick: 'phillmac', modes: [], away: true },
+          ],
+        },
+      },
+      selected: KEY,
+      connection: 'open',
+      messages: {},
+      readMarkers: {},
+      searchResults: null,
+    })
+    render(<MemberList />)
+    const away = screen.getByRole('button', { name: /phillmac/i })
+    const notAway = screen.getByRole('button', { name: /chanserv/i })
+    expect(away.className).toContain('away')
+    expect(notAway.className).not.toContain('away')
+  })
+
   it('collapse toggle button hides the member list body', () => {
     seedWithNames()
     let collapsed = false

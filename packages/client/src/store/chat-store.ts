@@ -126,6 +126,7 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
             nick: msg.nick ?? existing.nick,
             state: msg.state,
             connected: msg.state === 'registered',
+            caps: msg.caps ?? existing.caps,
           },
         },
       }
@@ -299,6 +300,21 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
           targets[key] = {
             ...t,
             names: t.names.map((n) => n.nick === msg.oldNick ? { ...n, nick: msg.newNick } : n),
+          }
+        }
+      }
+      return { targets }
+    }
+
+    case 'presence:away': {
+      // Flip the away flag on every matching names entry across this network's targets —
+      // same iteration shape as presence:quit/presence:nick above.
+      const targets = { ...state.targets }
+      for (const [key, t] of Object.entries(targets)) {
+        if (t.networkId === msg.networkId && t.names?.some((n) => n.nick === msg.nick)) {
+          targets[key] = {
+            ...t,
+            names: t.names!.map((n) => n.nick === msg.nick ? { ...n, away: msg.away } : n),
           }
         }
       }

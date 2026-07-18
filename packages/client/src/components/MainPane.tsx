@@ -48,6 +48,11 @@ export function MainPane({ drawerOpen = false, onToggleDrawer, onOpenNetworkSett
   const topic = target?.topic ?? null
   const memberCount = target?.names?.length ?? null
 
+  const KNOWN_CAPS = ['echo-message', 'message-tags', 'away-notify', 'labeled-response']
+  const netId = selected != null ? Number(selected.slice(0, selected.indexOf(':'))) : null
+  const caps = netId != null ? networks[netId]?.caps : undefined
+  const shownCaps = caps?.filter((c) => KNOWN_CAPS.includes(c)) ?? []
+
   // Channel sigils can be more than one character (e.g. "##bool-audit"); match
   // the full run of #/& so the header renders one glyph group, not "# #name".
   const sigil = isChannel && name ? (name.match(/^[#&]+/)?.[0] ?? '') : ''
@@ -84,6 +89,9 @@ export function MainPane({ drawerOpen = false, onToggleDrawer, onOpenNetworkSett
           </div>
         )}
         <div className="spacer" />
+        {isChannel && shownCaps.length > 0 && (
+          <div className="stat-caps">{shownCaps.join(' · ')}</div>
+        )}
         {memberCount != null && (
           <div className="topbar-stat" title={`${memberCount} members`}>
             <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--ink-2)' }}>

@@ -13,14 +13,27 @@ function netAbbr(name: string): string {
   return name.slice(0, 2).toUpperCase()
 }
 
+/** Presence of a DM counterparty, derived from shared-channel `names` (no MONITOR yet —
+ *  see Task 16 deferred list). `on` = present, `idle` = present but away, null = no signal. */
+function presenceForNick(targets: TargetState[], nick: string): 'on' | 'idle' | null {
+  for (const t of targets) {
+    if (t.kind !== 'channel' || !t.names) continue
+    const entry = t.names.find((n) => n.nick === nick)
+    if (entry) return entry.away ? 'idle' : 'on'
+  }
+  return null
+}
+
 function ChannelRow({
   target,
   isActive,
   onSelect,
+  presence,
 }: {
   target: TargetState
   isActive: boolean
   onSelect: () => void
+  presence?: 'on' | 'idle' | null
 }) {
   const isChannel = target.kind === 'channel'
   const hasUnread = target.unread > 0
@@ -56,6 +69,9 @@ function ChannelRow({
       {hasUnread && (
         <span className={`b${(target.mentions ?? 0) > 0 ? ' mention' : ''}`}>{target.unread}</span>
       )}
+      {!hasUnread && !isChannel && presence && (
+        <span className={`pres ${presence}`} aria-hidden="true" />
+      )}
     </button>
   )
 }
@@ -71,15 +87,23 @@ function NetworkGroup({
   selected: string | null
   onSelect: (key: string) => void
 }) {
-  const channels = targets.filter((t) => t.kind === 'channel')
-  const dms = targets.filter((t) => t.kind === 'pm')
+  const allChannels = targets.filter((t) => t.kind === 'channel')
+  const allDms = targets.filter((t) => t.kind === 'pm')
   const statusTargets = targets.filter((t) => t.kind === 'status')
 
   const [joinOpen, setJoinOpen] = useState(false)
   const [joinValue, setJoinValue] = useState('')
   const [browserOpen, setBrowserOpen] = useState(false)
+  const [filter, setFilter] = useState('')
   const join = useChat((s) => s.join)
   const connectNetwork = useChat((s) => s.connectNetwork)
+
+  // Divergence from the mock (which always shows the filter): empty-state noise matters more
+  // for small networks, so it's gated to >8 targets — noted in the Task 16 report.
+  const showFilter = targets.length > 8
+  const q = filter.trim().toLowerCase()
+  const channels = showFilter && q ? allChannels.filter((t) => t.target.toLowerCase().includes(q)) : allChannels
+  const dms = showFilter && q ? allDms.filter((t) => t.target.toLowerCase().includes(q)) : allDms
 
   function submitJoin() {
     const v = joinValue.trim()
@@ -114,6 +138,24 @@ function NetworkGroup({
                 Reconnect
               </button>
             )}
+          </div>
+        )}
+        {showFilter && (
+          <div className="side-search">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="M21 21l-4.35-4.35" />
+            </svg>
+            <input
+              type="search"
+              aria-label="Filter channels and DMs"
+              placeholder="Filter…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setFilter('')
+              }}
+            />
           </div>
         )}
       </div>
@@ -188,6 +230,7 @@ function NetworkGroup({
                   target={t}
                   isActive={selected === key}
                   onSelect={() => onSelect(key)}
+                  presence={presenceForNick(allChannels, t.target)}
                 />
               )
             })}

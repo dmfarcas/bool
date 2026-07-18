@@ -310,3 +310,34 @@ describe('IrcConnection — channel list (audit F5)', () => {
     expect(msg.channels).toEqual([{ name: '', users: 0, topic: '' }])
   })
 })
+
+describe('IrcConnection — away-notify presence + caps (Task 16)', () => {
+  it('forwards an away event as presence:away with away:true', () => {
+    const { client, out } = makeConn()
+    client.emit('away', { nick: 'ada' })
+    const msg = out.find((m) => m.type === 'presence:away') as any
+    expect(msg).toMatchObject({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })
+  })
+
+  it('forwards a back event as presence:away with away:false', () => {
+    const { client, out } = makeConn()
+    client.emit('back', { nick: 'ada' })
+    const msg = out.find((m) => m.type === 'presence:away') as any
+    expect(msg).toMatchObject({ type: 'presence:away', networkId: 1, nick: 'ada', away: false })
+  })
+
+  it('skips away/back events for our own nick', () => {
+    const { client, out } = makeConn()
+    client.emit('away', { nick: 'bool' })
+    client.emit('back', { nick: 'bool' })
+    expect(out.some((m) => m.type === 'presence:away')).toBe(false)
+  })
+
+  it('includes negotiated caps in net:state on registered', () => {
+    const { client, out } = makeConn()
+    client.network.cap.enabled = ['away-notify', 'server-time', 'message-tags']
+    client.emit('registered', { nick: 'bool' })
+    const msg = out.find((m) => m.type === 'net:state' && (m as any).state === 'registered') as any
+    expect(msg).toMatchObject({ caps: ['away-notify', 'server-time', 'message-tags'] })
+  })
+})

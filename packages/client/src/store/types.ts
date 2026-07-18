@@ -17,6 +17,8 @@ export type TargetKind = 'channel' | 'pm' | 'status'
 export interface NameEntry {
   nick: string
   modes: string[]
+  /** Client-side only: set from presence:away, not present on the wire from chan:names. */
+  away?: boolean
 }
 
 export interface TargetState {
@@ -40,6 +42,8 @@ export interface NetworkState {
   /** Derived: state === 'registered'. Kept for existing consumers. */
   connected: boolean
   state: NetworkConnState
+  /** Negotiated IRCv3 caps, set from net:state on registration. */
+  caps?: string[]
 }
 
 export interface SearchResults {

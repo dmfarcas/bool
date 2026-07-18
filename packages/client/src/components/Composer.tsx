@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, type KeyboardEvent, type DragEvent } from 
 import { useChat } from '../store/chat-store.js'
 import { parseCommand } from '../commands.js'
 import { truncate } from '../utils/truncate.js'
+import { EmojiPicker } from './EmojiPicker.js'
 
 const REPLY_SNIPPET_MAX = 60
 
@@ -36,8 +37,11 @@ export function Composer({ onSend, placeholder = 'Message · / for commands' }: 
   const [value, setValue] = useState('')
   const [selectedHint, setSelectedHint] = useState(0)
   const [uploading, setUploading] = useState(false)
+  const [emojiOpen, setEmojiOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const emojiPickerRef = useRef<HTMLDivElement>(null)
+  const emojiBtnRef = useRef<HTMLButtonElement>(null)
 
   // Typing indicator state
   const selected = useChat((s) => s.selected)
@@ -65,6 +69,32 @@ export function Composer({ onSend, placeholder = 'Message · / for commands' }: 
       if (idleTimerRef.current != null) clearTimeout(idleTimerRef.current)
     }
   }, [])
+
+  // Close the emoji picker on click-outside (mirrors Reactions.tsx)
+  useEffect(() => {
+    if (!emojiOpen) return
+    function onPointerDown(e: PointerEvent) {
+      const inPicker = emojiPickerRef.current?.contains(e.target as Node)
+      const inBtn = emojiBtnRef.current?.contains(e.target as Node)
+      if (!inPicker && !inBtn) setEmojiOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [emojiOpen])
+
+  function insertEmoji(emoji: string) {
+    const ta = textareaRef.current
+    const start = ta?.selectionStart ?? value.length
+    const end = ta?.selectionEnd ?? value.length
+    const next = value.slice(0, start) + emoji + value.slice(end)
+    setValue(next)
+    setEmojiOpen(false)
+    requestAnimationFrame(() => {
+      ta?.focus()
+      const pos = start + emoji.length
+      ta?.setSelectionRange(pos, pos)
+    })
+  }
 
   async function handleFile(file: File) {
     setUploading(true)
@@ -313,6 +343,42 @@ export function Composer({ onSend, placeholder = 'Message · / for commands' }: 
         >
           {uploading ? '…' : '📎'}
         </button>
+        <div className="comp-tools" style={{ position: 'relative' }}>
+          <button
+            ref={emojiBtnRef}
+            type="button"
+            className="ct"
+            aria-label="Emoji"
+            title="Emoji"
+            aria-expanded={emojiOpen}
+            onClick={() => setEmojiOpen((v) => !v)}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: '0 4px',
+              color: 'var(--ink-1)',
+              fontSize: '14px',
+              lineHeight: 1,
+              flexShrink: 0,
+            }}
+          >
+            🙂
+          </button>
+          {emojiOpen && (
+            <div
+              ref={emojiPickerRef}
+              style={{
+                position: 'absolute',
+                bottom: '28px',
+                right: 0,
+                zIndex: 100,
+              }}
+            >
+              <EmojiPicker onSelect={insertEmoji} />
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="comp-foot">

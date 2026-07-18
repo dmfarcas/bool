@@ -261,6 +261,76 @@ describe('Sidebar — join affordance + server group', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('shows a green "on" presence dot on a DM row when the counterparty is in a shared channel (Task 16)', () => {
+    seedWithSocket()
+    useChat.setState({
+      targets: {
+        ...useChat.getState().targets,
+        [targetKey(1, '#python')]: {
+          networkId: 1,
+          target: '#python',
+          kind: 'channel',
+          unread: 0,
+          names: [{ nick: 'ada', modes: [] }],
+        },
+        [targetKey(1, 'ada')]: {
+          networkId: 1,
+          target: 'ada',
+          kind: 'pm',
+          unread: 0,
+        },
+      },
+    })
+    renderSidebar()
+    const row = screen.getByTitle('ada')
+    const dot = row.querySelector('.pres')
+    expect(dot).toBeInTheDocument()
+    expect(dot).toHaveClass('on')
+  })
+
+  it('shows an idle presence dot when the counterparty is away in a shared channel', () => {
+    seedWithSocket()
+    useChat.setState({
+      targets: {
+        ...useChat.getState().targets,
+        [targetKey(1, '#python')]: {
+          networkId: 1,
+          target: '#python',
+          kind: 'channel',
+          unread: 0,
+          names: [{ nick: 'ada', modes: [], away: true }],
+        },
+        [targetKey(1, 'ada')]: {
+          networkId: 1,
+          target: 'ada',
+          kind: 'pm',
+          unread: 0,
+        },
+      },
+    })
+    renderSidebar()
+    const row = screen.getByTitle('ada')
+    expect(row.querySelector('.pres')).toHaveClass('idle')
+  })
+
+  it('shows no presence dot when the DM counterparty is not in any shared channel', () => {
+    seedWithSocket()
+    useChat.setState({
+      targets: {
+        ...useChat.getState().targets,
+        [targetKey(1, 'ghost')]: {
+          networkId: 1,
+          target: 'ghost',
+          kind: 'pm',
+          unread: 0,
+        },
+      },
+    })
+    renderSidebar()
+    const row = screen.getByTitle('ghost')
+    expect(row.querySelector('.pres')).not.toBeInTheDocument()
+  })
+
   it('renders a Server group for the * status target', () => {
     seedWithSocket()
     useChat.setState({
@@ -276,5 +346,53 @@ describe('Sidebar — join affordance + server group', () => {
     })
     renderSidebar()
     expect(screen.getByText(/server/i)).toBeInTheDocument()
+  })
+})
+
+describe('Sidebar — filter box (Task 16)', () => {
+  function seedManyTargets() {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const targets: Record<string, any> = {}
+    const names = ['#python', '#archlinux', '#rust', '#golang', '#haskell', '#erlang', '##bool-audit', '#emacs', '#vim']
+    for (const n of names) {
+      targets[targetKey(1, n)] = { networkId: 1, target: n, kind: 'channel', unread: 0 }
+    }
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
+      },
+      targets,
+      selected: targetKey(1, '#python'),
+      connection: 'open',
+    })
+    return sock
+  }
+
+  it('does not render the filter box when the network has 8 or fewer targets', () => {
+    seed()
+    renderSidebar()
+    expect(screen.queryByPlaceholderText(/filter|search/i)).not.toBeInTheDocument()
+  })
+
+  it('renders the filter box when the network has more than 8 targets, and filters by substring', () => {
+    seedManyTargets()
+    renderSidebar()
+    const input = screen.getByRole('searchbox', { name: /filter channels/i })
+    fireEvent.change(input, { target: { value: 'py' } })
+    expect(screen.getByTitle('#python')).toBeInTheDocument()
+    expect(screen.queryByTitle('##bool-audit')).not.toBeInTheDocument()
+  })
+
+  it('Escape clears the filter box', () => {
+    seedManyTargets()
+    renderSidebar()
+    const input = screen.getByRole('searchbox', { name: /filter channels/i }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'py' } })
+    expect(input.value).toBe('py')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('')
+    expect(screen.getByTitle('##bool-audit')).toBeInTheDocument()
   })
 })

@@ -43,7 +43,7 @@ function MemberRow({ entry, sigil, sigilColor, onClick }: MemberRowProps) {
   const initial = entry.nick[0]?.toUpperCase() ?? '?'
 
   return (
-    <button type="button" className="mem" title={entry.nick} onClick={onClick}>
+    <button type="button" className={`mem${entry.away ? ' away' : ''}`} title={entry.nick} onClick={onClick}>
       <div className="av" style={{ background: color }}>
         <span style={{ color: 'var(--bg-0)', fontFamily: 'var(--mono)', fontWeight: 700, fontSize: '10px' }}>
           {initial}

@@ -89,7 +89,7 @@ export class IrcConnection {
 
     client.on('registered', () => {
       this.connected = true
-      this.sink({ type: 'net:state', networkId: nid, name: this.config.name, state: 'registered', nick: client.user.nick })
+      this.sink({ type: 'net:state', networkId: nid, name: this.config.name, state: 'registered', nick: client.user.nick, caps: client.network.cap.enabled })
     })
     client.on('reconnecting', () => {
       this.connected = false
@@ -166,6 +166,14 @@ export class IrcConnection {
     })
     client.on('nick', (e: any) => {
       this.sink({ type: 'presence:nick', networkId: nid, oldNick: e.nick, newNick: e.new_nick })
+    })
+    client.on('away', (e: any) => {
+      if (e.nick && e.nick !== client.user.nick)
+        this.sink({ type: 'presence:away', networkId: nid, nick: e.nick, away: true })
+    })
+    client.on('back', (e: any) => {
+      if (e.nick && e.nick !== client.user.nick)
+        this.sink({ type: 'presence:away', networkId: nid, nick: e.nick, away: false })
     })
     client.on('topic', (e: any) => {
       this.sink({ type: 'chan:topic', networkId: nid, channel: e.channel, topic: e.topic ?? '' })

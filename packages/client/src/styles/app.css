@@ -239,6 +239,32 @@
   border-color: var(--ink-3);
 }
 
+.side-search {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  color: var(--ink-2);
+}
+.side-search svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.side-search input {
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--ink-0);
+  font-family: var(--sans);
+  font-size: 12px;
+  width: 100%;
+}
+
 .side-scroll {
   overflow-y: auto;
   padding: 8px 6px;
@@ -1173,6 +1199,10 @@
   color: var(--ink-0);
 }
 
+.mem.away {
+  opacity: 0.5;
+}
+
 .mem .av {
   width: 22px;
   height: 22px;
@@ -1370,6 +1400,16 @@
   font-size: 11px;
   color: var(--ink-2);
   white-space: nowrap;
+}
+
+/* Negotiated IRCv3 caps, channel view only — quiet statline (Task 16) */
+.stat-caps {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---- Focus rings — shared :focus-visible indicator ---- */
@@ -1736,6 +1776,22 @@ a.link:hover {
   user-select: none;
   align-self: flex-start;
   line-height: 1.4;
+}
+
+.comp-tools {
+  display: flex;
+  gap: 2px;
+}
+.comp-tools .ct {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+}
+.comp-tools .ct:hover {
+  color: var(--ink-0);
+  background: var(--bg-4);
 }
 
 .comp-foot {
