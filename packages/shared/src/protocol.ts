@@ -156,6 +156,13 @@ export const sessionTargetsSchema = z.object({
   })),
 })
 
+export const chanListResultsSchema = z.object({
+  type: z.literal('chan:list:results'),
+  networkId: z.number().int(),
+  channels: z.array(z.object({ name: z.string(), users: z.number().int(), topic: z.string() })),
+  done: z.boolean(),
+})
+
 export const previewResultSchema = z.object({
   type: z.literal('preview:result'),
   url: z.string(),
@@ -176,6 +183,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   typingUpdateSchema, reactUpdateSchema,
   previewResultSchema,
   sessionTargetsSchema,
+  chanListResultsSchema,
 ])
 export type ServerMessage = z.infer<typeof serverMessageSchema>
 

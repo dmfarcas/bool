@@ -3,6 +3,8 @@ import '../styles/app.css'
 import { useChat, targetKey } from '../store/chat-store.js'
 import type { NetworkState, TargetState } from '../store/types.js'
 import { normalizeChannel } from '../commands.js'
+import { Dialog } from './Dialog.js'
+import { ChannelBrowser } from './ChannelBrowser.js'
 
 /** Derive a two-letter abbreviation from a network name */
 function netAbbr(name: string): string {
@@ -69,6 +71,7 @@ function NetworkGroup({
 
   const [joinOpen, setJoinOpen] = useState(false)
   const [joinValue, setJoinValue] = useState('')
+  const [browserOpen, setBrowserOpen] = useState(false)
   const join = useChat((s) => s.join)
   const connectNetwork = useChat((s) => s.connectNetwork)
 
@@ -117,10 +120,20 @@ function NetworkGroup({
               <button
                 type="button"
                 className="grp-add"
+                aria-label="Browse channel list"
+                title="Browse channel list"
+                onClick={() => setBrowserOpen(true)}
+                style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--ink-3)', cursor: 'pointer' }}
+              >
+                ⌕
+              </button>
+              <button
+                type="button"
+                className="grp-add"
                 aria-label="Join a channel"
                 title="Join a channel"
                 onClick={() => setJoinOpen((v) => !v)}
-                style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--ink-3)', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: 'var(--ink-3)', cursor: 'pointer' }}
               >
                 +
               </button>
@@ -139,6 +152,9 @@ function NetworkGroup({
                 }}
               />
             )}
+            <Dialog open={browserOpen} onClose={() => setBrowserOpen(false)} title={`Browse channels — ${network.name}`}>
+              <ChannelBrowser networkId={network.id} onClose={() => setBrowserOpen(false)} />
+            </Dialog>
             {channels.length > 0 && channels.map((t) => {
               const key = targetKey(t.networkId, t.target)
               return (

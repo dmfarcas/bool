@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import type { WebSocketLike } from '../ws-client.js'
 import { Sidebar } from './Sidebar.js'
@@ -220,6 +220,26 @@ describe('Sidebar — join affordance + server group', () => {
     const channelBadge = twos.find((el) => el.classList.contains('b'))
     expect(channelBadge).toBeInTheDocument()
     expect(channelBadge!.className).toContain('mention')
+  })
+
+  it('opens the channel browser dialog and lists /LIST results (audit F5)', () => {
+    seedWithSocket()
+    renderSidebar()
+    fireEvent.click(screen.getByRole('button', { name: /browse channel list/i }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: /search channels/i })).toBeInTheDocument()
+
+    act(() => {
+      useChat.setState({
+        channelList: { networkId: 1, channels: [{ name: '#rust', users: 5, topic: 'systems' }], done: true },
+      } as any)
+    })
+    expect(screen.getByText('#rust')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /#rust/i }))
+    // join() is a server round-trip (Task 7 auto-selects on confirm) — selection is unchanged here.
+    expect(useChat.getState().selected).toBe(targetKey(1, '#python'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('renders a Server group for the * status target', () => {

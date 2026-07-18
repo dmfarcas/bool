@@ -21,6 +21,7 @@ const emptyState: ChatState = {
   reactions: {},
   replyingTo: null,
   previews: {},
+  channelList: null,
 }
 
 let _msgIdCounter = 0
@@ -359,6 +360,20 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       }
     }
 
+    case 'chan:list:results': {
+      // Ignore stale batches for a network the store isn't currently tracking
+      // a list for (e.g. left over from a previous listChannels() call whose
+      // reset raced with in-flight batches from the old request).
+      if (!state.channelList || state.channelList.networkId !== msg.networkId) return {}
+      return {
+        channelList: {
+          networkId: msg.networkId,
+          channels: [...state.channelList.channels, ...msg.channels],
+          done: msg.done,
+        },
+      }
+    }
+
     default:
       return {}
   }
@@ -444,6 +459,7 @@ function createActions(
     },
 
     listChannels(networkId: number, filter?: string) {
+      set({ channelList: { networkId, channels: [], done: false } })
       _send?.({ type: 'chan:list', networkId, ...(filter ? { filter } : {}) })
     },
 

@@ -64,6 +64,8 @@ export interface ChatState {
   replyingTo: string | null
   /** url → PreviewResult (only ok:true results stored) */
   previews: Record<string, PreviewResult>
+  /** Accumulated /LIST results for the channel browser, or null before a listChannels() call. */
+  channelList: { networkId: number; channels: Array<{ name: string; users: number; topic: string }>; done: boolean } | null
 }
 
 export interface ChatActions {

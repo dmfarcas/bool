@@ -280,3 +280,33 @@ describe('IrcConnection — notice/away/invite/names (audit B6)', () => {
     expect(client.raw).toHaveBeenCalledWith('INVITE ab #cd')
   })
 })
+
+describe('IrcConnection — channel list (audit F5)', () => {
+  it('forwards a channel list batch as chan:list:results with done:false', () => {
+    const { client, out } = makeConn()
+    client.emit('channel list', [{ channel: '#a', num_users: 42, topic: 't' }])
+    const msg = out.find((m) => m.type === 'chan:list:results') as any
+    expect(msg).toMatchObject({
+      type: 'chan:list:results',
+      networkId: 1,
+      channels: [{ name: '#a', users: 42, topic: 't' }],
+      done: false,
+    })
+  })
+
+  it('forwards channel list end as an empty done:true message', () => {
+    const { client, out } = makeConn()
+    client.emit('channel list', [{ channel: '#a', num_users: 42, topic: 't' }])
+    client.emit('channel list end')
+    const msgs = out.filter((m) => m.type === 'chan:list:results')
+    expect(msgs).toHaveLength(2)
+    expect(msgs[1]).toMatchObject({ type: 'chan:list:results', networkId: 1, channels: [], done: true })
+  })
+
+  it('defaults missing channel list fields', () => {
+    const { client, out } = makeConn()
+    client.emit('channel list', [{}])
+    const msg = out.find((m) => m.type === 'chan:list:results') as any
+    expect(msg.channels).toEqual([{ name: '', users: 0, topic: '' }])
+  })
+})

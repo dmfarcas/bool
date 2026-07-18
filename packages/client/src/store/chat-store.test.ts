@@ -439,3 +439,51 @@ describe('chat-store — WS-6 command actions', () => {
     expect(targets[targetKey(1, 'ada')]).toEqual({ networkId: 1, target: 'ada', kind: 'pm', unread: 2 })
   })
 })
+
+describe('chat-store — channel browser (audit F5)', () => {
+  it('listChannels() resets channelList before sending chan:list', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().listChannels(1)
+    expect(useChat.getState().channelList).toEqual({ networkId: 1, channels: [], done: false })
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:list', networkId: 1 }))
+  })
+
+  it('accumulates chan:list:results batches for the same network and flips done', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().listChannels(1)
+
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [{ name: '#a', users: 3, topic: 'first' }], done: false })
+    expect(useChat.getState().channelList).toEqual({
+      networkId: 1,
+      channels: [{ name: '#a', users: 3, topic: 'first' }],
+      done: false,
+    })
+
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [{ name: '#b', users: 1, topic: 'second' }], done: false })
+    expect(useChat.getState().channelList!.channels).toEqual([
+      { name: '#a', users: 3, topic: 'first' },
+      { name: '#b', users: 1, topic: 'second' },
+    ])
+    expect(useChat.getState().channelList!.done).toBe(false)
+
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [], done: true })
+    expect(useChat.getState().channelList!.done).toBe(true)
+    expect(useChat.getState().channelList!.channels).toHaveLength(2)
+  })
+
+  it('a new listChannels() call clears previous results', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().listChannels(1)
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [{ name: '#a', users: 3, topic: 'first' }], done: true })
+    expect(useChat.getState().channelList!.channels).toHaveLength(1)
+
+    useChat.getState().listChannels(1)
+    expect(useChat.getState().channelList).toEqual({ networkId: 1, channels: [], done: false })
+  })
+})

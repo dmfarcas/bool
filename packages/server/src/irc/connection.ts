@@ -179,6 +179,22 @@ export class IrcConnection {
       })
     })
 
+    client.on('channel list', (channels: any[]) => {
+      this.sink({
+        type: 'chan:list:results',
+        networkId: nid,
+        channels: (channels ?? []).map((c: any) => ({
+          name: String(c.channel ?? ''),
+          users: Number(c.num_users ?? 0),
+          topic: String(c.topic ?? ''),
+        })),
+        done: false,
+      })
+    })
+    client.on('channel list end', () => {
+      this.sink({ type: 'chan:list:results', networkId: nid, channels: [], done: true })
+    })
+
     client.on('raw', (e: any) => {
       if (!e?.from_server || typeof e.line !== 'string') return
       const text = formatNumeric(e.line, client.user.nick)
