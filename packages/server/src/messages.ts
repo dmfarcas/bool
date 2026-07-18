@@ -98,6 +98,29 @@ export function getHistory(userId: string, networkId: number, target: string, li
   return rows.map(toStored).reverse()
 }
 
+export function listRecentTargets(
+  userId: string,
+  limit = 50,
+): Array<{ networkId: number; target: string; kind: 'channel' | 'pm' | 'status'; unread: number }> {
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000
+  const rows = getDb().prepare(`
+    SELECT m.network_id AS networkId, m.target AS target,
+           SUM(CASE WHEN m.ts > COALESCE(r.ts, 0) AND m.sender != '' THEN 1 ELSE 0 END) AS unread
+    FROM messages m
+    LEFT JOIN read_markers r
+      ON r.user_id = m.user_id AND r.network_id = m.network_id AND r.target = m.target
+    WHERE m.user_id = ? AND m.ts > ?
+    GROUP BY m.network_id, m.target
+    ORDER BY MAX(m.ts) DESC
+    LIMIT ?
+  `).all(userId, cutoff, limit) as Array<{ networkId: number; target: string; unread: number }>
+  return rows.map((r) => ({
+    ...r,
+    kind: r.target === '*' ? 'status' as const
+      : r.target.startsWith('#') || r.target.startsWith('&') ? 'channel' as const : 'pm' as const,
+  }))
+}
+
 export function pruneOlderThan(cutoffTs: number): number {
   const db = getDb()
   const deleteFts = db.prepare('DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM messages WHERE ts < ?)')

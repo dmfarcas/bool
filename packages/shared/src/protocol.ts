@@ -146,6 +146,16 @@ export const readListSchema = z.object({
 export const typingUpdateSchema = z.object({ type: z.literal('typing:update'), networkId: z.number().int(), target: z.string(), nick: z.string(), state: z.enum(['active', 'done']) })
 export const reactUpdateSchema = z.object({ type: z.literal('react:update'), networkId: z.number().int(), target: z.string(), msgid: z.string(), emoji: z.string(), nick: z.string(), action: z.enum(['add', 'remove']) })
 
+export const sessionTargetsSchema = z.object({
+  type: z.literal('session:targets'),
+  targets: z.array(z.object({
+    networkId: z.number().int(),
+    target: z.string(),
+    kind: z.enum(['channel', 'pm', 'status']),
+    unread: z.number().int(),
+  })),
+})
+
 export const previewResultSchema = z.object({
   type: z.literal('preview:result'),
   url: z.string(),
@@ -165,6 +175,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   readUpdateSchema, readListSchema,
   typingUpdateSchema, reactUpdateSchema,
   previewResultSchema,
+  sessionTargetsSchema,
 ])
 export type ServerMessage = z.infer<typeof serverMessageSchema>
 

@@ -303,6 +303,17 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       return { reactions }
     }
 
+    case 'session:targets': {
+      const targets = { ...state.targets }
+      for (const t of msg.targets) {
+        const key = targetKey(t.networkId, t.target)
+        if (!targets[key]) {
+          targets[key] = { networkId: t.networkId, target: t.target, kind: t.kind, unread: t.unread }
+        }
+      }
+      return { targets }
+    }
+
     case 'preview:result': {
       if (!msg.ok) return {}
       return {

@@ -324,4 +324,31 @@ describe('chat-store — WS-6 command actions', () => {
     useChat.getState().names(1, '#dev')
     expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:names:req', networkId: 1, channel: '#dev' }))
   })
+
+  // --- session:targets ---
+  it('session:targets creates missing targets but never clobbers live ones', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    // Live target with unread 5 already exists (e.g. from a chat:msg received this session).
+    useChat.setState({
+      targets: {
+        [targetKey(1, '#dev')]: { networkId: 1, target: '#dev', kind: 'channel', unread: 5 },
+      },
+    } as any)
+
+    emitServer({
+      type: 'session:targets',
+      targets: [
+        { networkId: 1, target: '#dev', kind: 'channel', unread: 1 },
+        { networkId: 1, target: 'ada', kind: 'pm', unread: 2 },
+      ],
+    })
+
+    const targets = useChat.getState().targets
+    // Live target keeps its unread count — the snapshot must not clobber it.
+    expect(targets[targetKey(1, '#dev')]!.unread).toBe(5)
+    // Missing target is created from the snapshot.
+    expect(targets[targetKey(1, 'ada')]).toEqual({ networkId: 1, target: 'ada', kind: 'pm', unread: 2 })
+  })
 })

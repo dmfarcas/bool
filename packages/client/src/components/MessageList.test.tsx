@@ -2,8 +2,20 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import type { StoredMsg } from '@bool/shared'
+import type { WebSocketLike } from '../ws-client.js'
 import { MessageList, SKELETON_SETTLE_MS } from './MessageList.js'
 import { MessageRow } from './MessageRow.js'
+
+function fakeSocket() {
+  const listeners: Record<string, ((ev: unknown) => void)[]> = {}
+  const sock: WebSocketLike = {
+    send: vi.fn(),
+    close: vi.fn(),
+    addEventListener: (t, cb) => ((listeners[t] ??= []).push(cb as any)),
+  }
+  const open = () => (listeners['open'] ?? []).forEach((cb) => cb({}))
+  return { sock, open }
+}
 
 function msg(over: Partial<StoredMsg> & Pick<StoredMsg, 'id' | 'sender' | 'body' | 'ts'>): StoredMsg {
   return { kind: 'privmsg', target: '#bool', ...over } as StoredMsg
@@ -109,5 +121,27 @@ describe('MessageList — empty state', () => {
     act(() => { vi.advanceTimersByTime(SKELETON_SETTLE_MS + 1) })
     expect(screen.getByRole('heading', { name: /no messages yet/i })).toBeInTheDocument()
     expect(screen.getByText(/be the first to say something/i)).toBeInTheDocument()
+  })
+})
+
+describe('MessageList — history load on select (restored/session:targets targets)', () => {
+  it('selecting a target with zero messages sends history:request', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    // Simulate a target restored from session:targets: it exists but has no messages loaded yet.
+    const key = targetKey(1, '#restored')
+    useChat.setState({
+      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+      targets: { [key]: { networkId: 1, target: '#restored', kind: 'channel', unread: 2 } },
+      connection: 'open',
+    })
+
+    render(<MessageList />)
+    act(() => { useChat.getState().select(key) })
+
+    expect(sock.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: 'history:request', networkId: 1, target: '#restored' }),
+    )
   })
 })

@@ -3,7 +3,7 @@ import { parseClientMessage, PROTOCOL_VERSION, type ServerMessage } from '@bool/
 import { getSessionFromHeaders } from './auth-routes.js'
 import { hub, ircManager } from './irc/singleton.js'
 import { createNetwork, removeNetwork, listNetworks, setAutoConnect } from './networks.js'
-import { searchMessages, getHistory } from './messages.js'
+import { searchMessages, getHistory, listRecentTargets } from './messages.js'
 import { setReadMarker, listReadMarkers } from './read-markers.js'
 
 export function serverTimeNow(): number {
@@ -43,6 +43,7 @@ export function registerWebSocket(app: FastifyInstance): void {
     // Send current state to the freshly-subscribed socket.
     sendNetList()
     send({ type: 'read:list', markers: listReadMarkers(userId) })
+    send({ type: 'session:targets', targets: listRecentTargets(userId) })
 
     const handleMessage = (msg: ReturnType<typeof parseClientMessage>) => {
       switch (msg.type) {
