@@ -61,6 +61,31 @@ describe('chat store', () => {
     expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
   })
 
+  it('net:list on reconnect preserves caps and does not downgrade a live state (final review)', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'me', caps: ['away-notify', 'message-tags'] })
+    expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
+    expect(useChat.getState().networks[1]!.state).toBe('registered')
+
+    // Server sends net:list on every WS (re)subscribe — including internal
+    // reconnects that never reset Zustand state (T3). A still-registered
+    // network should keep its caps and 'registered' state, not get wiped.
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
+    expect(useChat.getState().networks[1]!.state).toBe('registered')
+    expect(useChat.getState().networks[1]!.connected).toBe(true)
+
+    // A network mid-'connecting' must not be downgraded to 'closed' by a
+    // net:list that only reports connected:false (it carries no fine-grained state).
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'connecting', nick: 'me' })
+    expect(useChat.getState().networks[1]!.state).toBe('connecting')
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+    expect(useChat.getState().networks[1]!.state).toBe('connecting')
+  })
+
   it('send() posts a chat:send for the selected target', () => {
     const { sock, open } = fakeSocket()
     useChat.getState().init(() => sock)

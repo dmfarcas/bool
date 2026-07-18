@@ -208,6 +208,21 @@ describe('MessageList — history-start orientation note (audit F7)', () => {
     expect(screen.getByText(/beginning of your history in #bool/i)).toBeInTheDocument()
     expect(screen.getByText(/irc shows messages from the moment you joined/i)).toBeInTheDocument()
   })
+
+  // Final review: the note's copy is channel-framed ("since you joined"), which is
+  // meaningless for a DM (no join event) — the note must not render for pm targets.
+  it('does not show the history-start note for a DM (final review)', () => {
+    const key = targetKey(1, 'ada')
+    useChat.setState({
+      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' } },
+      targets: { [key]: { networkId: 1, target: 'ada', kind: 'pm', unread: 0 } },
+      messages: { [key]: [msg({ id: 1, sender: 'ada', body: 'hi', ts: 1_700_000_000_000, target: 'ada' })] },
+      selected: key,
+      connection: 'open',
+    })
+    render(<MessageList />)
+    expect(screen.queryByText(/beginning of your history in/i)).not.toBeInTheDocument()
+  })
 })
 
 describe('MessageList — history load on select (restored/session:targets targets)', () => {

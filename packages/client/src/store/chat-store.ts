@@ -102,13 +102,27 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
     case 'net:list': {
       const networks = { ...state.networks }
       for (const net of msg.networks) {
+        const existing = state.networks[net.id]
+        // net:list is sent on every WS subscribe (including internal reconnects
+        // that don't reset Zustand state — T3). It only carries a coarse
+        // `connected` boolean, not the fine-grained state or caps, so we must
+        // preserve prior per-network fields across the rebuild rather than
+        // clobbering them: caps (set by net:state on registration) and a live
+        // transient 'connecting'/'reconnecting' state must survive.
+        const netState =
+          net.connected
+            ? 'registered'
+            : existing?.state === 'connecting' || existing?.state === 'reconnecting'
+              ? existing.state
+              : 'closed'
         networks[net.id] = {
           id: net.id,
           name: net.name,
           host: net.host,
           nick: net.nick,
-          connected: net.connected,
-          state: net.connected ? 'registered' : 'closed',
+          connected: netState === 'registered',
+          state: netState,
+          caps: existing?.caps,
         }
       }
       return { networks }

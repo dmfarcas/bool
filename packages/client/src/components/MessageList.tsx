@@ -174,14 +174,15 @@ export function MessageList() {
               {children}
             </div>
           ),
-          Header: () => (
-            <div className="msgs-start">
-              <span className="msgs-start-line" aria-hidden />
-              Beginning of your history in {selectedTarget?.target ?? selected} — IRC shows messages
-              from the moment you joined.
-              <span className="msgs-start-line" aria-hidden />
-            </div>
-          ),
+          Header: () =>
+            isChannel ? (
+              <div className="msgs-start">
+                <span className="msgs-start-line" aria-hidden />
+                Beginning of your history in {selectedTarget?.target ?? selected} — IRC shows messages
+                from the moment you joined.
+                <span className="msgs-start-line" aria-hidden />
+              </div>
+            ) : null,
         }}
       />
       {pop && (
