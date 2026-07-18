@@ -52,11 +52,9 @@ function connectWs() {
   return new Promise((resolve, reject) => {
     const sock = new WebSocket(`${BASE.replace('http', 'ws')}/ws`, { headers: { cookie } })
     const inbox = []
-    const waiters = []
     sock.on('message', (d) => {
       const msg = JSON.parse(d.toString())
       inbox.push(msg)
-      waiters.forEach((w) => w())
     })
     sock.on('open', () => {
       sock.send(JSON.stringify({ type: 'hello', clientVersion: CLIENT_VERSION }))
@@ -65,7 +63,6 @@ function connectWs() {
         inbox,
         send: (m) => sock.send(JSON.stringify(m)),
         expect: (pred, what, ms = 30_000) => waitFor(() => inbox.find(pred), what, ms),
-        onPush: () => new Promise((r) => waiters.push(r)),
       })
     })
     sock.on('error', reject)
