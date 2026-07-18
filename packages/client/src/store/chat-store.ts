@@ -66,15 +66,35 @@ function inferKind(target: string): TargetKind {
   return target.startsWith('#') || target.startsWith('&') ? 'channel' : 'pm'
 }
 
-function escapeRegExp(s: string): string {
+export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function mentionsNick(body: string, nick: string | undefined): boolean {
+// IRC nick boundary chars: a nick occurrence must not be preceded/followed by
+// nick-ish characters ([A-Za-z0-9_\-\[\]\\^{}|`]) — otherwise "dmfoo" would
+// falsely match nick "dmf". Single source of truth: both mentionsNick() (unread/
+// mentions bump) and irc-format's inline-mention parser (rendering) build their
+// regex from this pattern so the definition of "a mention" never drifts apart.
+const NICK_BOUNDARY_CHARS = 'A-Za-z0-9_\\-\\[\\]\\\\^{}|`'
+
+/** Regex SOURCE (no flags) for `nick` at an IRC boundary. Group 1 is the
+ * (possibly empty) leading boundary char; group 2 is the nick match itself,
+ * cased as found in the text. The trailing boundary is a zero-width lookahead
+ * so callers can splice segments back together without losing a character. */
+export function nickBoundaryPattern(nick: string): string {
+  return `(^|[^${NICK_BOUNDARY_CHARS}])(${escapeRegExp(nick)})(?=[^${NICK_BOUNDARY_CHARS}]|$)`
+}
+
+export function mentionsNick(body: string, nick: string | undefined): boolean {
   if (!nick) return false
-  // IRC nick boundary: not preceded/followed by nick-ish chars ([A-Za-z0-9_\-\[\]\\^{}|`]).
-  const nickChar = 'A-Za-z0-9_\\-\\[\\]\\\\^{}|`'
-  return new RegExp(`(^|[^${nickChar}])${escapeRegExp(nick)}([^${nickChar}]|$)`, 'i').test(body)
+  return new RegExp(nickBoundaryPattern(nick), 'i').test(body)
+}
+
+/** Build a client-synthesized, sender-less 'system' line (join/part/quit) for
+ * the message stream. Never persisted/queried server-side and must never bump
+ * unread/mentions — callers merge it into state.messages only. */
+function systemMsg(networkId: number, target: string, body: string): StoredMsg {
+  return { id: nextMsgId(), networkId, target, sender: '', kind: 'system', body, ts: Date.now() }
 }
 
 function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<ChatState> {
@@ -197,6 +217,7 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
         // We joined the channel — ensure target exists
         const select = _pendingJoin === key.toLowerCase()
         if (select) _pendingJoin = null
+        const sys = systemMsg(msg.networkId, msg.channel, `→ you joined ${msg.channel}`)
         return {
           ...(select ? { selected: key } : {}),
           targets: {
@@ -208,16 +229,19 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
               unread: 0,
             },
           },
+          messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) },
         }
       }
       // Someone else joined — add them to the names list
       if (!existing) return {}
       const names = [...(existing.names ?? []), { nick: msg.nick, modes: [] }]
+      const sys = systemMsg(msg.networkId, msg.channel, `→ ${msg.nick} joined`)
       return {
         targets: {
           ...state.targets,
           [key]: { ...existing, names },
         },
+        messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) },
       }
     }
 
@@ -226,23 +250,37 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       const existing = state.targets[key]
       if (!existing) return {}
       const names = (existing.names ?? []).filter((n) => n.nick !== msg.nick)
+      const sys = systemMsg(
+        msg.networkId,
+        msg.channel,
+        `← ${msg.nick} left${msg.reason ? ` (${msg.reason})` : ''}`,
+      )
       return {
         targets: {
           ...state.targets,
           [key]: { ...existing, names },
         },
+        messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) },
       }
     }
 
     case 'presence:quit': {
-      // Remove the nick from all targets in this network
+      // Remove the nick from every target in this network where they were a member —
+      // and append a system quit line to each of those channels' message streams.
       const targets = { ...state.targets }
+      const messages = { ...state.messages }
       for (const [key, t] of Object.entries(targets)) {
-        if (t.networkId === msg.networkId && t.names) {
-          targets[key] = { ...t, names: t.names.filter((n) => n.nick !== msg.nick) }
+        if (t.networkId === msg.networkId && t.names?.some((n) => n.nick === msg.nick)) {
+          targets[key] = { ...t, names: t.names!.filter((n) => n.nick !== msg.nick) }
+          const sys = systemMsg(
+            msg.networkId,
+            t.target,
+            `⇐ ${msg.nick} quit${msg.reason ? ` (${msg.reason})` : ''}`,
+          )
+          messages[key] = mergeMessages(messages[key] ?? [], [sys])
         }
       }
-      return { targets }
+      return { targets, messages }
     }
 
     case 'presence:nick': {

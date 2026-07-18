@@ -3,7 +3,7 @@ import { render, screen, act, fireEvent } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import type { StoredMsg } from '@bool/shared'
 import type { WebSocketLike } from '../ws-client.js'
-import { MessageList, SKELETON_SETTLE_MS } from './MessageList.js'
+import { MessageList, SKELETON_SETTLE_MS, dayDividerLabel } from './MessageList.js'
 import { MessageRow } from './MessageRow.js'
 
 function fakeSocket() {
@@ -100,6 +100,48 @@ describe('MessageList — grouping (MessageRow direct)', () => {
     expect(c1.querySelectorAll('.msg').length).toBe(1)
     expect(c2.querySelectorAll('.msg').length).toBe(1)
     expect(c2.querySelectorAll('.cont').length).toBe(0)
+  })
+})
+
+// react-virtuoso renders zero itemContent rows in jsdom (0-height container —
+// verified empirically), so day dividers are tested the same way grouping is
+// above: dayDividerLabel() as a pure function, and MessageRow's `dayDivider`
+// prop directly (the same seam MessageList.renderRow feeds at render time).
+describe('MessageList — day dividers (Task 15)', () => {
+  const day1 = new Date('2024-03-14T10:00:00Z').getTime()
+  const day2 = day1 + 24 * 60 * 60 * 1000 // next calendar day
+
+  it('returns a label for the first row (no prevTs)', () => {
+    expect(dayDividerLabel(day1, undefined)).toBe('Mar 14')
+  })
+
+  it('returns null when ts is the same calendar day as prevTs', () => {
+    expect(dayDividerLabel(day1 + 60_000, day1)).toBeNull()
+  })
+
+  it('returns a (different) label when ts crosses to a new calendar day', () => {
+    const label1 = dayDividerLabel(day1, undefined)
+    const label2 = dayDividerLabel(day2, day1)
+    expect(label2).not.toBeNull()
+    expect(label2).not.toBe(label1)
+  })
+
+  it('labels the current calendar day "Today"', () => {
+    expect(dayDividerLabel(Date.now(), undefined)).toBe('Today')
+  })
+
+  it('MessageRow renders a .daybar before the row when dayDivider is set', () => {
+    const m = msg({ id: 1, sender: 'ada', body: 'hi', ts: day1 })
+    const { container } = render(<MessageRow msg={m} grouped={false} dayDivider="Mar 14" />)
+    const bar = container.querySelector('.daybar')
+    expect(bar).not.toBeNull()
+    expect(bar?.textContent).toBe('Mar 14')
+  })
+
+  it('MessageRow renders no .daybar when dayDivider is unset', () => {
+    const m = msg({ id: 1, sender: 'ada', body: 'hi', ts: day1 })
+    const { container } = render(<MessageRow msg={m} grouped={false} />)
+    expect(container.querySelector('.daybar')).toBeNull()
   })
 })
 

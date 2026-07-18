@@ -126,7 +126,10 @@ export const storedMsgSchema = z.object({
   networkId: z.number().int(),
   target: z.string(),
   sender: z.string(),
-  kind: z.enum(['privmsg', 'notice', 'action']),
+  // 'system' is client-synthesized only (join/part/quit lines) — never sent by the
+  // server over chat:msg (see chatMsgSchema above, which keeps the 3-value enum) and
+  // never persisted/queried via listRecentTargets.
+  kind: z.enum(['privmsg', 'notice', 'action', 'system']),
   body: z.string(),
   ts: z.number(),
   msgid: z.string().optional(),

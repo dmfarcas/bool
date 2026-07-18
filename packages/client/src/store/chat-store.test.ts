@@ -440,6 +440,81 @@ describe('chat-store — WS-6 command actions', () => {
   })
 })
 
+describe('chat-store — join/part/quit render as system lines (Task 15)', () => {
+  it('a join renders as a system line in the channel messages', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [] } } })
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+    const msgs = useChat.getState().messages[key] ?? []
+    expect(msgs.some((m) => m.kind === 'system' && /ada joined/.test(m.body))).toBe(true)
+  })
+
+  it('system lines never bump unread or mentions', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [] } } })
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+    expect(useChat.getState().targets[key]?.unread ?? 0).toBe(0)
+    expect(useChat.getState().targets[key]?.mentions ?? 0).toBe(0)
+  })
+
+  it('a system join line has an empty sender — never bumps unread/mentions by construction', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [] } } })
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+    const sys = (useChat.getState().messages[key] ?? []).find((m) => m.kind === 'system')
+    expect(sys?.sender).toBe('')
+  })
+
+  it('our own (self) join also appends a system line', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    const msgs = useChat.getState().messages[key] ?? []
+    expect(msgs.some((m) => m.kind === 'system' && /joined/.test(m.body))).toBe(true)
+  })
+
+  it('a part renders a system "left" line, including the reason when present', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] } } })
+    emitServer({ type: 'chan:part', networkId: 1, channel: '#dev', nick: 'ada', reason: 'bye' })
+    const msgs = useChat.getState().messages[key] ?? []
+    expect(msgs.some((m) => m.kind === 'system' && /ada left \(bye\)/.test(m.body))).toBe(true)
+  })
+
+  it('a quit renders a system "quit" line only in channels the nick was actually in', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const inKey = targetKey(1, '#dev')
+    const notInKey = targetKey(1, '#other')
+    useChat.setState({
+      targets: {
+        [inKey]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] },
+        [notInKey]: { networkId: 1, target: '#other', kind: 'channel', unread: 0, names: [{ nick: 'bob', modes: [] }] },
+      },
+    })
+    emitServer({ type: 'presence:quit', networkId: 1, nick: 'ada', reason: 'Ping timeout' })
+    const inMsgs = useChat.getState().messages[inKey] ?? []
+    const notInMsgs = useChat.getState().messages[notInKey] ?? []
+    expect(inMsgs.some((m) => m.kind === 'system' && /ada quit \(Ping timeout\)/.test(m.body))).toBe(true)
+    expect(notInMsgs.some((m) => m.kind === 'system')).toBe(false)
+  })
+})
+
 describe('chat-store — channel browser (audit F5)', () => {
   it('listChannels() resets channelList before sending chan:list', () => {
     const { sock, open } = fakeSocket()

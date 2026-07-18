@@ -12,6 +12,26 @@ import { UserPopover } from './UserPopover.js'
  * Replace with a real `loadingHistory` store flag when the store exposes one. */
 export const SKELETON_SETTLE_MS = 4000
 
+/** Day-divider label for `ts`, given the previous row's `ts` (undefined for the
+ * first row). Returns null when `ts` falls on the same calendar day as `prevTs`
+ * (no divider needed). Exported for direct testing — react-virtuoso doesn't
+ * render itemContent rows in jsdom (0-height container), so this pure function
+ * (and MessageRow's `dayDivider` prop) are the testable seam; see
+ * MessageList.test.tsx's "grouping (MessageRow direct)" tests for the same pattern. */
+export function dayDividerLabel(ts: number, prevTs: number | undefined): string | null {
+  const d = new Date(ts)
+  if (prevTs != null && d.toDateString() === new Date(prevTs).toDateString()) return null
+
+  const today = new Date()
+  if (d.toDateString() === today.toDateString()) return 'Today'
+
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 export function MessageList() {
   const selected = useChat((s) => s.selected)
   const messages = useChat((s) => s.messages)
@@ -93,12 +113,15 @@ export function MessageList() {
       prev.sender === msg.sender &&
       prev.kind === msg.kind &&
       msg.kind !== 'notice' &&
+      msg.kind !== 'system' &&
       msg.ts - prev.ts < 5 * 60 * 1000 // 5 min threshold for grouping
+    const dayDivider = dayDividerLabel(msg.ts, prev?.ts)
     return (
       <MessageRow
         key={msg.id}
         msg={msg}
         grouped={grouped}
+        dayDivider={dayDivider}
         onNickClick={(nick, x, y) => {
           if (nid == null) return
           // Freeze the full channel context (networkId, channel, isChannel, canOp) at click time
