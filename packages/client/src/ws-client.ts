@@ -17,44 +17,65 @@ export interface WsClient {
 export function createWsClient(opts: {
   url: string
   socketFactory?: (url: string) => WebSocketLike
+  reconnect?: { baseMs?: number; maxMs?: number }
 }): WsClient {
   const factory = opts.socketFactory ?? ((u: string) => new WebSocket(u) as unknown as WebSocketLike)
-  const sock = factory(opts.url)
+  const baseMs = opts.reconnect?.baseMs ?? 1000
+  const maxMs = opts.reconnect?.maxMs ?? 30_000
+
   const handlers: ((msg: ServerMessage) => void)[] = []
   const openHandlers: (() => void)[] = []
   const closeHandlers: (() => void)[] = []
-  let isOpen = false
   const queue: string[] = []
+  let sock: WebSocketLike | null = null
+  let isOpen = false
+  let closedByUser = false
+  let attempt = 0
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
 
-  sock.addEventListener('open', () => {
-    isOpen = true
-    for (const json of queue) {
-      sock.send(json)
-    }
-    queue.length = 0
-    openHandlers.forEach((h) => h())
-  })
+  function connect(): void {
+    const s = factory(opts.url)
+    sock = s
 
-  sock.addEventListener('close', () => {
-    isOpen = false
-    closeHandlers.forEach((h) => h())
-  })
+    s.addEventListener('open', () => {
+      if (sock !== s) return // a stale socket from a superseded attempt
+      isOpen = true
+      attempt = 0
+      for (const json of queue) s.send(json)
+      queue.length = 0
+      openHandlers.forEach((h) => h())
+    })
 
-  sock.addEventListener('message', (ev) => {
-    const data = (ev as { data: string }).data
-    let msg: ServerMessage
-    try {
-      msg = parseServerMessage(data)
-    } catch {
-      return
-    }
-    handlers.forEach((h) => h(msg))
-  })
+    s.addEventListener('close', () => {
+      if (sock !== s) return
+      isOpen = false
+      closeHandlers.forEach((h) => h())
+      if (closedByUser) return
+      // Exponential backoff with a little jitter so a fleet of tabs doesn't stampede.
+      const delay = Math.min(baseMs * 2 ** attempt, maxMs) + Math.random() * 250
+      attempt += 1
+      retryTimer = setTimeout(connect, delay)
+    })
+
+    s.addEventListener('message', (ev) => {
+      if (sock !== s) return
+      const data = (ev as { data: string }).data
+      let msg: ServerMessage
+      try {
+        msg = parseServerMessage(data)
+      } catch {
+        return
+      }
+      handlers.forEach((h) => h(msg))
+    })
+  }
+
+  connect()
 
   return {
     send: (msg) => {
       const json = JSON.stringify(msg)
-      if (isOpen) {
+      if (isOpen && sock) {
         sock.send(json)
       } else {
         queue.push(json)
@@ -63,6 +84,10 @@ export function createWsClient(opts: {
     onMessage: (cb) => handlers.push(cb),
     onOpen: (cb) => openHandlers.push(cb),
     onClose: (cb) => closeHandlers.push(cb),
-    close: () => sock.close(),
+    close: () => {
+      closedByUser = true
+      if (retryTimer) clearTimeout(retryTimer)
+      sock?.close()
+    },
   }
 }

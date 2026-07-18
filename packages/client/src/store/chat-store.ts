@@ -342,15 +342,16 @@ function createActions(
       const client = createWsClient({ url: '/ws', socketFactory })
       _send = (msg) => client.send(msg)
 
-      client.onOpen(() => set({ connection: 'open' }))
+      client.onOpen(() => {
+        set({ connection: 'open' })
+        // Re-sent on every (re)connect: the server subscribes + replays state per socket.
+        client.send({ type: 'hello', clientVersion: PROTOCOL_VERSION })
+      })
       client.onClose(() => set({ connection: 'closed' }))
 
       client.onMessage((msg: ServerMessage) => {
         set((state) => reduceServerMessage(state, msg))
       })
-
-      // Send hello (ws-client queues it until open)
-      client.send({ type: 'hello', clientVersion: PROTOCOL_VERSION })
     },
 
     addNetwork(input) {
