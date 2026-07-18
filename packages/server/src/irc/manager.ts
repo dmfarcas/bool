@@ -159,6 +159,30 @@ export class IrcManager {
     c.whois(nick)
     return true
   }
+  notice(userId: string, networkId: number, target: string, text: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.notice(target, text)
+    return true
+  }
+  setAway(userId: string, networkId: number, message?: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.setAway(message)
+    return true
+  }
+  invite(userId: string, networkId: number, nick: string, channel: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.invite(nick, channel)
+    return true
+  }
+  requestNames(userId: string, networkId: number, channel: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.requestNames(channel)
+    return true
+  }
   listChannels(userId: string, networkId: number, filter?: string): boolean {
     const c = this.conns.get(keyOf(userId, networkId))
     if (!c || !c.isConnected()) return false

@@ -114,7 +114,24 @@ export function registerWebSocket(app: FastifyInstance): void {
         case 'chat:send': {
           const ok = msg.action
             ? ircManager.sendAction(userId, msg.networkId, msg.target, msg.text)
-            : ircManager.say(userId, msg.networkId, msg.target, msg.text, msg.replyTo)
+            : msg.notice
+              ? ircManager.notice(userId, msg.networkId, msg.target, msg.text)
+              : ircManager.say(userId, msg.networkId, msg.target, msg.text, msg.replyTo)
+          if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
+          break
+        }
+        case 'user:away': {
+          const ok = ircManager.setAway(userId, msg.networkId, msg.message)
+          if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
+          break
+        }
+        case 'user:invite': {
+          const ok = ircManager.invite(userId, msg.networkId, msg.nick, msg.channel)
+          if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
+          break
+        }
+        case 'chan:names:req': {
+          const ok = ircManager.requestNames(userId, msg.networkId, msg.channel)
           if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
           break
         }

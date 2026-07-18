@@ -209,6 +209,18 @@ export class IrcConnection {
   whois(nick: string): void {
     this.client?.raw(`WHOIS ${stripCrlf(nick)}`)
   }
+  notice(target: string, text: string): void {
+    this.client?.raw(`NOTICE ${stripCrlf(target)} :${stripCrlf(text)}`)
+  }
+  setAway(message?: string): void {
+    this.client?.raw(message ? `AWAY :${stripCrlf(message)}` : 'AWAY')
+  }
+  invite(nick: string, channel: string): void {
+    this.client?.raw(`INVITE ${stripCrlf(nick)} ${stripCrlf(channel)}`)
+  }
+  requestNames(channel: string): void {
+    this.client?.raw(`NAMES ${stripCrlf(channel)}`)
+  }
   listChannels(filter?: string): void {
     this.client?.raw(`LIST${filter ? ` ${stripCrlf(filter)}` : ''}`)
   }

@@ -227,3 +227,38 @@ describe('IrcConnection — DM target normalization (audit B1)', () => {
     expect(msg.kind).toBe('notice')
   })
 })
+
+describe('IrcConnection — notice/away/invite/names (audit B6)', () => {
+  it('notice() sends a NOTICE, not a PRIVMSG', () => {
+    const { conn, client } = makeConn()
+    conn.notice('ada', 'heads up')
+    expect(client.raw).toHaveBeenCalledWith('NOTICE ada :heads up')
+    expect(client.say).not.toHaveBeenCalled()
+  })
+  it('setAway() sends AWAY with and without a message', () => {
+    const { conn, client } = makeConn()
+    conn.setAway('brb lunch')
+    expect(client.raw).toHaveBeenCalledWith('AWAY :brb lunch')
+    conn.setAway()
+    expect(client.raw).toHaveBeenCalledWith('AWAY')
+  })
+  it('invite() sends INVITE nick channel', () => {
+    const { conn, client } = makeConn()
+    conn.invite('ada', '#dev')
+    expect(client.raw).toHaveBeenCalledWith('INVITE ada #dev')
+  })
+  it('requestNames() sends NAMES channel', () => {
+    const { conn, client } = makeConn()
+    conn.requestNames('#dev')
+    expect(client.raw).toHaveBeenCalledWith('NAMES #dev')
+  })
+  it('CRLF is stripped from all raw args (no command injection)', () => {
+    const { conn, client } = makeConn()
+    conn.notice('ada\r\nQUIT', 'x\r\ny')
+    expect(client.raw).toHaveBeenCalledWith('NOTICE adaQUIT :xy')
+    conn.setAway('a\r\nb')
+    expect(client.raw).toHaveBeenCalledWith('AWAY :ab')
+    conn.invite('a\rb', '#c\nd')
+    expect(client.raw).toHaveBeenCalledWith('INVITE ab #cd')
+  })
+})
