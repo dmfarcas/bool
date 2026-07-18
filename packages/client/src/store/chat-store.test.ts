@@ -484,6 +484,24 @@ describe('chat-store — join/part/quit render as system lines (Task 15)', () =>
     expect(msgs.some((m) => m.kind === 'system' && /joined/.test(m.body))).toBe(true)
   })
 
+  it('a replayed self join (target already exists, e.g. session resume / reconnect) does NOT append another system line', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    // First join — genuinely new this session, appends exactly one system line.
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    const afterFirst = useChat.getState().messages[key] ?? []
+    expect(afterFirst.filter((m) => m.kind === 'system' && /joined/.test(m.body))).toHaveLength(1)
+
+    // Server re-fires chan:join self:true for the same target — session resume rejoin
+    // or irc-framework auto_reconnect replay. The target already exists, so this must
+    // be a no-op for the transcript.
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    const afterReplay = useChat.getState().messages[key] ?? []
+    expect(afterReplay.filter((m) => m.kind === 'system' && /joined/.test(m.body))).toHaveLength(1)
+  })
+
   it('a part renders a system "left" line, including the reason when present', () => {
     const { sock, emitServer, open } = fakeSocket()
     useChat.getState().init(() => sock)

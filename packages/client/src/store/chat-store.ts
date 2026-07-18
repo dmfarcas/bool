@@ -217,7 +217,13 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
         // We joined the channel — ensure target exists
         const select = _pendingJoin === key.toLowerCase()
         if (select) _pendingJoin = null
-        const sys = systemMsg(msg.networkId, msg.channel, `→ you joined ${msg.channel}`)
+        // Only announce a fresh join — a resumed/replayed rejoin (session
+        // resume, auto-reconnect) arrives with `existing` already populated
+        // and has no msgid, so dedup can't catch it; suppress the synthetic
+        // line in that case instead.
+        const sys = existing
+          ? null
+          : systemMsg(msg.networkId, msg.channel, `→ you joined ${msg.channel}`)
         return {
           ...(select ? { selected: key } : {}),
           targets: {
@@ -229,7 +235,9 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
               unread: 0,
             },
           },
-          messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) },
+          ...(sys != null
+            ? { messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) } }
+            : {}),
         }
       }
       // Someone else joined — add them to the names list
