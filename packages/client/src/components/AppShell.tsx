@@ -5,6 +5,7 @@ import { Sidebar } from './Sidebar.js'
 import { MainPane } from './MainPane.js'
 import { CommandPalette, usePaletteShortcut } from './CommandPalette.js'
 import { SearchPanel } from './SearchPanel.js'
+import { ShortcutCheatsheet, useCheatsheetShortcut } from './ShortcutCheatsheet.js'
 import { MemberList } from './MemberList.js'
 import { Dialog } from './Dialog.js'
 import { NetworkDirectory } from './NetworkDirectory.js'
@@ -42,6 +43,7 @@ function useSearchShortcut(): [boolean, () => void] {
 export function AppShell() {
   const [paletteOpen, closePalette] = usePaletteShortcut()
   const [searchOpen, closeSearch] = useSearchShortcut()
+  const [cheatOpen, , closeCheat] = useCheatsheetShortcut()
   const [networkSettingsOpen, setNetworkSettingsOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [membersCollapsed, setMembersCollapsed] = useState(false)
@@ -88,6 +90,9 @@ export function AppShell() {
 
       {/* Global Cmd-Shift-F / bool:open-search search panel */}
       <SearchPanel open={searchOpen} onClose={closeSearch} />
+
+      {/* Global "?" / bool:open-cheatsheet keyboard shortcuts overlay */}
+      <ShortcutCheatsheet open={cheatOpen} onClose={closeCheat} />
 
       {/* Add-network dialog — directory is the front door; advanced form lives inside it */}
       <Dialog open={networkSettingsOpen} onClose={closeNetworkSettings} title="Add a network">

@@ -53,7 +53,7 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
     keywords: ['notice'], run: prefillCmd('/notice ') },
   { id: 'cmd-away', name: '/away', syntax: '/away [message]', scope: 'Commands',
     keywords: ['away', 'afk'], run: prefillCmd('/away ') },
-  { id: 'cmd-back', name: '/back', syntax: '/back', scope: 'Commands',
+  { id: 'cmd-back', name: '/back', syntax: '/back — clear away status', scope: 'Commands',
     keywords: ['back', 'here', 'return'],
     run: (c) => { if (c.networkId) c.store.setAway(c.networkId); c.close() } },
   { id: 'cmd-invite', name: '/invite', syntax: '/invite <nick> [#channel]', scope: 'Commands',

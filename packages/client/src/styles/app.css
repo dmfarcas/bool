@@ -825,6 +825,44 @@
   color: var(--ink-2);
 }
 
+/* ---- "?" shortcut cheatsheet overlay ---- */
+.cheat-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, 92vw);
+  max-height: 80vh;
+  overflow-y: auto;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: 0 40px 120px -20px var(--shadow-overlay, rgba(0,0,0,.8)), 0 0 0 1px var(--glow);
+  z-index: 901;
+  padding: 20px 22px;
+}
+.cheat-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 14px 0 6px;
+}
+.cheat-title:first-child { margin-top: 0; }
+.cheat-list { list-style: none; margin: 0; padding: 0; }
+.cheat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  padding: 2px 0;
+}
+.cheat-desc { font-size: 13px; color: var(--ink-1); }
+.cheat-cmd { font-family: var(--mono); font-size: 13px; color: var(--green); }
+.cheat-syntax { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+
 /* ===========================================================================
    Search Panel (Cmd-Shift-F / bool:open-search)
    Ported from design/overlay-search.html — Direction A theme.
@@ -1387,6 +1425,20 @@
   opacity: 1;
   background: var(--bg-4);
   border-color: var(--line-2);
+}
+
+/* ---- Reaction "+" trigger (shown on .msg/.cont hover or focus, same as reply-btn) ---- */
+.rx-add {
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s;
+}
+
+.msg:hover .rx-add,
+.cont:hover .rx-add,
+.msg:focus-within .rx-add,
+.cont:focus-within .rx-add,
+.rx-add:focus-visible {
+  opacity: 1;
 }
 
 /* ---- Reply chip in Composer ---- */

@@ -48,6 +48,11 @@ export function MainPane({ drawerOpen = false, onToggleDrawer, onOpenNetworkSett
   const topic = target?.topic ?? null
   const memberCount = target?.names?.length ?? null
 
+  // Channel sigils can be more than one character (e.g. "##bool-audit"); match
+  // the full run of #/& so the header renders one glyph group, not "# #name".
+  const sigil = isChannel && name ? (name.match(/^[#&]+/)?.[0] ?? '') : ''
+  const bareName = isChannel && name ? name.slice(sigil.length) : name
+
   return (
     <main className="main">
       <header className="topbar">
@@ -66,8 +71,8 @@ export function MainPane({ drawerOpen = false, onToggleDrawer, onOpenNetworkSett
         <div className="ch">
           {name != null ? (
             <h1>
-              {isChannel && <span className="hash">#</span>}
-              {isChannel ? name.slice(1) : name}
+              {isChannel && <span className="hash">{sigil}</span>}
+              {bareName}
             </h1>
           ) : (
             <h1 style={{ color: 'var(--ink-3)', fontWeight: 400 }}>bool</h1>

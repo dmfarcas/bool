@@ -28,6 +28,12 @@ function ChannelRow({
     .filter(Boolean)
     .join(' ')
 
+  // Channel sigils can be more than one character (e.g. "##bool-audit" on
+  // Libera, "&local"); match the full run of #/& so it renders as one glyph
+  // group instead of splitting into "# #name".
+  const sigil = target.target.match(/^[#&]+/)?.[0] ?? ''
+  const bare = target.target.slice(sigil.length)
+
   return (
     <button
       type="button"
@@ -36,7 +42,7 @@ function ChannelRow({
       title={target.target}
     >
       {isChannel ? (
-        <span className="hash">#</span>
+        <span className="hash">{sigil}</span>
       ) : (
         <span
           className="dm-av"
@@ -46,7 +52,7 @@ function ChannelRow({
           {target.target[0]?.toUpperCase()}
         </span>
       )}
-      <span className="name">{isChannel ? target.target.slice(1) : target.target}</span>
+      <span className="name">{isChannel ? bare : target.target}</span>
       {hasUnread && (
         <span className={`b${(target.mentions ?? 0) > 0 ? ' mention' : ''}`}>{target.unread}</span>
       )}

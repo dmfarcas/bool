@@ -106,6 +106,16 @@ describe('Reactions', () => {
     expect(reactMock).toHaveBeenCalledWith(MSGID, '🎉', true)
   })
 
+  it('the add-reaction button stays in the DOM for hover/focus-reveal via CSS, not JS (audit polish)', () => {
+    seed({ '👍': ['alice'] })
+    render(<Reactions msgid={MSGID} />)
+    const addBtn = screen.getByRole('button', { name: /add reaction/i })
+    // Visibility must be CSS-controlled (.rx-add hover/focus-visible rules) — the
+    // button itself is always present so keyboard/AT users can reach it.
+    expect(addBtn).toHaveClass('rx-add')
+    expect(addBtn).toBeInTheDocument()
+  })
+
   it('renders the + button even when there are no reactions (and msgid is provided)', () => {
     useChat.setState({
       selected: SELECTED,

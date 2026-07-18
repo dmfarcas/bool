@@ -73,6 +73,25 @@ describe('Sidebar', () => {
     const pythonBtn = screen.getByTitle('#python')
     expect(pythonBtn).toHaveClass('active')
   })
+
+  it('renders a "##" channel with its full sigil, not split as "# #name" (audit polish)', () => {
+    seed()
+    useChat.setState({
+      targets: {
+        ...useChat.getState().targets,
+        [targetKey(1, '##bool-audit')]: {
+          networkId: 1,
+          target: '##bool-audit',
+          kind: 'channel',
+          unread: 0,
+        },
+      },
+    })
+    render(<Sidebar />)
+    const row = screen.getByTitle('##bool-audit')
+    expect(row.querySelector('.hash')).toHaveTextContent('##')
+    expect(row.querySelector('.name')).toHaveTextContent('bool-audit')
+  })
 })
 
 // --- Task 8: channel-join affordance + Server (status) group ---

@@ -25,6 +25,44 @@ describe('MainPane connection indicator', () => {
     render(<MainPane />)
     expect(screen.getByLabelText(/connection:/i)).toBeInTheDocument()
   })
+
+  it('shows human-readable connection copy, not raw WS states (audit polish)', () => {
+    useChat.setState({ connection: 'open' })
+    const { rerender } = render(<MainPane />)
+    expect(screen.getByLabelText(/connection: connected/i)).toBeInTheDocument()
+
+    useChat.setState({ connection: 'connecting' })
+    rerender(<MainPane />)
+    expect(screen.getByLabelText(/connection: connecting…/i)).toBeInTheDocument()
+
+    useChat.setState({ connection: 'closed' })
+    rerender(<MainPane />)
+    expect(screen.getByLabelText(/connection: offline — reconnecting/i)).toBeInTheDocument()
+  })
+})
+
+describe('MainPane — "##" channel header (audit polish)', () => {
+  it('renders the full "##" sigil and bare name, not split as "# #name"', () => {
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
+      },
+      targets: {
+        '1:##bool-audit': {
+          networkId: 1,
+          target: '##bool-audit',
+          kind: 'channel',
+          unread: 0,
+        },
+      },
+      selected: '1:##bool-audit',
+      connection: 'open',
+    })
+    render(<MainPane />)
+    const h1 = screen.getByRole('heading', { level: 1 })
+    expect(h1.querySelector('.hash')).toHaveTextContent('##')
+    expect(h1).toHaveTextContent('##bool-audit')
+  })
 })
 
 describe('MainPane — zero-state routing (audit B7)', () => {

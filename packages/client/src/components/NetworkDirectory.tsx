@@ -107,7 +107,7 @@ export function NetworkDirectory({ onClose }: NetworkDirectoryProps) {
           <b style={{ color: 'var(--green)' }}>{selected.host}:{selected.port}</b> over TLS
         </p>
         <Field
-          label="Nick"
+          label="Nickname"
           value={nick}
           onChange={setNick}
           required
@@ -115,6 +115,9 @@ export function NetworkDirectory({ onClose }: NetworkDirectoryProps) {
           placeholder="yournick"
           validate={(v) => (v.trim().length === 0 ? 'Pick a nick to continue' : null)}
         />
+        <p style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--ink-2)', margin: '2px 0 14px' }}>
+          This is your public name on this network. If it's taken, we'll add a number.
+        </p>
         <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
           <button
             type="button"

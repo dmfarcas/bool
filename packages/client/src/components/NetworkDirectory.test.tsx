@@ -45,6 +45,15 @@ describe('NetworkDirectory', () => {
     expect(screen.getByLabelText(/nick/i)).toBeInTheDocument()
   })
 
+  it('labels the nick field "Nickname" with a plain-English helper line (audit polish)', () => {
+    render(<NetworkDirectory onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /libera\.chat/i }))
+    expect(screen.getByLabelText(/nickname/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/this is your public name on this network/i),
+    ).toBeInTheDocument()
+  })
+
   it('calls addNetwork with the catalog host/port/tls and the chosen nick', () => {
     const addNetwork = vi.spyOn(useChat.getState(), 'addNetwork').mockImplementation(() => {})
     render(<NetworkDirectory onClose={() => {}} />)

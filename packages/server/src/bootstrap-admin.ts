@@ -31,10 +31,5 @@ export function isAdmin(session: SessionLike | null): boolean {
 }
 
 export function firstAdminHint(): string {
-  return [
-    'No admin configured yet.',
-    'Register the first user, then either:',
-    '  - set BOOL_ADMIN_IDS=<that user id> and restart, or',
-    "  - run: UPDATE user SET role='admin' WHERE username='<name>'; in bool.db",
-  ].join('\n')
+  return 'No admin yet — open http://localhost:<port> and the setup wizard will create the admin account.'
 }
