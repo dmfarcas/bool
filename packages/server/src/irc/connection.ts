@@ -102,14 +102,22 @@ export class IrcConnection {
 
     client.on('message', (e: any) => {
       if (e.type !== 'privmsg' && e.type !== 'notice' && e.type !== 'action') return
+      const self = !!e.nick && e.nick === client.user.nick
+      const isChannel = typeof e.target === 'string' && (e.target.startsWith('#') || e.target.startsWith('&'))
+      // A PM's raw target is the RECIPIENT. For incoming PMs that's our own
+      // nick — useless as a thread key. Key PM threads by the counterparty.
+      const target = !isChannel && !self && typeof e.target === 'string'
+        && e.target.toLowerCase() === client.user.nick.toLowerCase()
+          ? (e.nick ?? e.target)
+          : e.target
       this.sink({
         type: 'chat:msg',
         networkId: nid,
-        target: e.target,
+        target,
         from: e.nick ?? '',
         kind: e.type,
         text: e.message ?? '',
-        self: !!e.nick && e.nick === client.user.nick,
+        self,
         ...(e.tags?.msgid ? { msgid: e.tags.msgid } : {}),
         ...(typeof e.time === 'number' ? { time: e.time } : {}),
         ...(e.account ? { account: e.account } : {}),

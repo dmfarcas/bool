@@ -184,3 +184,46 @@ describe('IrcConnection', () => {
     expect(client.say).toHaveBeenCalledWith('#x', '\x01ACTION waves\x01')
   })
 })
+
+describe('IrcConnection — DM target normalization (audit B1)', () => {
+  it('keys an incoming PM by the sender, not by our own nick', () => {
+    const { client, out } = makeConn()
+    // boolprobe717 sends us a PM: raw PRIVMSG target is OUR nick.
+    client.emit('message', { type: 'privmsg', nick: 'ada', target: 'bool', message: 'psst', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('ada')     // thread key = counterparty
+    expect(msg.from).toBe('ada')
+    expect(msg.self).toBe(false)
+  })
+
+  it('keys our own echoed PM by the recipient (unchanged)', () => {
+    const { client, out } = makeConn()
+    // echo-message: we sent a PM to ada; server echoes it back to us.
+    client.emit('message', { type: 'privmsg', nick: 'bool', target: 'ada', message: 'hi', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('ada')
+    expect(msg.self).toBe(true)
+  })
+
+  it('normalizes case-insensitively (IRC nicks are caseless)', () => {
+    const { client, out } = makeConn()
+    client.emit('message', { type: 'privmsg', nick: 'ada', target: 'BOOL', message: 'yo', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('ada')
+  })
+
+  it('leaves channel messages untouched', () => {
+    const { client, out } = makeConn()
+    client.emit('message', { type: 'privmsg', nick: 'ada', target: '#x', message: 'hi', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('#x')
+  })
+
+  it('keys a NickServ notice by the service nick', () => {
+    const { client, out } = makeConn()
+    client.emit('message', { type: 'notice', nick: 'NickServ', target: 'bool', message: 'identify pls', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('NickServ')
+    expect(msg.kind).toBe('notice')
+  })
+})
