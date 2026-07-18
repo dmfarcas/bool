@@ -8,7 +8,7 @@ const KEY = targetKey(1, '#python')
 function seedWithNames() {
   useChat.setState({
     networks: {
-      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
     targets: {
       [KEY]: {
@@ -97,7 +97,7 @@ describe('MemberList', () => {
   // selected target — Kick must fire with the concrete channel, never an empty/stale one.
   it('op action from the popover dispatches with the concrete selected channel', () => {
     seedWithNames()
-    useChat.setState({ networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ChanServ', connected: true } } })
+    useChat.setState({ networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ChanServ', connected: true, state: 'registered' } } })
     const kick = vi.spyOn(useChat.getState(), 'kick').mockImplementation(() => {})
     render(<MemberList />)
     fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))

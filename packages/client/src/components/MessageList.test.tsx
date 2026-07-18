@@ -24,7 +24,7 @@ function msg(over: Partial<StoredMsg> & Pick<StoredMsg, 'id' | 'sender' | 'body'
 function seedChannel(msgs: StoredMsg[]) {
   const key = targetKey(1, '#bool')
   useChat.setState({
-    networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+    networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' } },
     targets: { [key]: { networkId: 1, target: '#bool', kind: 'channel', unread: 0, names: [] } },
     messages: { [key]: msgs },
     selected: key,
@@ -118,7 +118,7 @@ describe('MessageRow — click nick opens UserPopover (Task 9)', () => {
 
   it('does not render a clickable nick for our own sent messages', () => {
     useChat.setState({
-      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' } },
     })
     const m = msg({ id: 2, sender: 'dmf', body: 'hi', ts: t, networkId: 1 })
     const { container } = render(<MessageRow msg={m} grouped={false} onNickClick={vi.fn()} />)
@@ -139,7 +139,7 @@ describe('MessageList — empty state', () => {
   it('shows a "no messages yet" EmptyState for a selected channel with zero messages (after skeleton settles)', () => {
     const key = targetKey(1, '#bool')
     useChat.setState({
-      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' } },
       targets: { [key]: { networkId: 1, target: '#bool', kind: 'channel', unread: 0, names: [] } },
       messages: { [key]: [] },
       selected: key,
@@ -161,7 +161,7 @@ describe('MessageList — history load on select (restored/session:targets targe
     // Simulate a target restored from session:targets: it exists but has no messages loaded yet.
     const key = targetKey(1, '#restored')
     useChat.setState({
-      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' } },
       targets: { [key]: { networkId: 1, target: '#restored', kind: 'channel', unread: 2 } },
       connection: 'open',
     })

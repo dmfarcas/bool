@@ -87,6 +87,7 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
           host: net.host,
           nick: net.nick,
           connected: net.connected,
+          state: net.connected ? 'registered' : 'closed',
         }
       }
       return { networks }
@@ -102,6 +103,7 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
             ...existing,
             name: msg.name,
             nick: msg.nick ?? existing.nick,
+            state: msg.state,
             connected: msg.state === 'registered',
           },
         },

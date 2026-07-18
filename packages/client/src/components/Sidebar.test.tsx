@@ -8,7 +8,7 @@ import { Sidebar } from './Sidebar.js'
 function seed() {
   useChat.setState({
     networks: {
-      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
     targets: {
       [targetKey(1, '#python')]: {
@@ -94,7 +94,7 @@ function seedWithSocket() {
   open()
   useChat.setState({
     networks: {
-      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
     targets: {
       [targetKey(1, '#python')]: {
@@ -114,6 +114,53 @@ function seedWithSocket() {
 function renderSidebar() {
   render(<Sidebar />)
 }
+
+describe('Sidebar — connection state (audit F4)', () => {
+  it('shows "Disconnected" + a Reconnect button when the network is closed, which calls connectNetwork', () => {
+    seed()
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: false, state: 'closed' },
+      },
+    })
+    const connectNetwork = vi.spyOn(useChat.getState(), 'connectNetwork').mockImplementation(() => {})
+    render(<Sidebar />)
+    expect(screen.getByText('Disconnected')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /reconnect/i }))
+    expect(connectNetwork).toHaveBeenCalledWith(1)
+  })
+
+  it('shows "Connecting…" while the network is connecting, with no Reconnect button', () => {
+    seed()
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: false, state: 'connecting' },
+      },
+    })
+    render(<Sidebar />)
+    expect(screen.getByText('Connecting…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /reconnect/i })).not.toBeInTheDocument()
+  })
+
+  it('shows "Reconnecting…" while the network is reconnecting', () => {
+    seed()
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: false, state: 'reconnecting' },
+      },
+    })
+    render(<Sidebar />)
+    expect(screen.getByText('Reconnecting…')).toBeInTheDocument()
+  })
+
+  it('shows no status line when registered (normal)', () => {
+    seed()
+    render(<Sidebar />)
+    expect(screen.queryByText('Disconnected')).not.toBeInTheDocument()
+    expect(screen.queryByText('Connecting…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument()
+  })
+})
 
 describe('Sidebar — join affordance + server group', () => {
   it('joins a channel from the sidebar + affordance', () => {

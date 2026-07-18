@@ -13,7 +13,7 @@ describe('MainPane — no target selected', () => {
     // kicks in when there are NO networks at all.
     useChat.setState({
       networks: {
-        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
       },
     })
     render(<MainPane />)

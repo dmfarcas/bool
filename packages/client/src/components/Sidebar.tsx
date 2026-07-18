@@ -70,6 +70,7 @@ function NetworkGroup({
   const [joinOpen, setJoinOpen] = useState(false)
   const [joinValue, setJoinValue] = useState('')
   const join = useChat((s) => s.join)
+  const connectNetwork = useChat((s) => s.connectNetwork)
 
   function submitJoin() {
     const v = joinValue.trim()
@@ -77,6 +78,12 @@ function NetworkGroup({
     setJoinValue('')
     setJoinOpen(false)
   }
+
+  const statusText =
+    network.state === 'connecting' ? 'Connecting…'
+      : network.state === 'reconnecting' ? 'Reconnecting…'
+      : network.state === 'closed' ? 'Disconnected'
+      : null
 
   return (
     <>
@@ -86,6 +93,20 @@ function NetworkGroup({
           {network.name}
         </div>
         <div className="net-sub">{network.host}</div>
+        {statusText && (
+          <div className="net-status">
+            {statusText}
+            {network.state === 'closed' && (
+              <button
+                type="button"
+                className="net-reconnect"
+                onClick={() => connectNetwork(network.id)}
+              >
+                Reconnect
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="side-scroll">
         {(

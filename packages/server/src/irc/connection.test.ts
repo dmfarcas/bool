@@ -150,6 +150,24 @@ describe('IrcConnection', () => {
     expect(msg).toMatchObject({ target: '*', from: '*', kind: 'notice', text: '#chan 42 a topic' })
   })
 
+  // audit F4: post-registration numerics (001-005 welcome, 372/375/376 MOTD,
+  // 251-255 LUSERS) never reached the `*` status buffer in production even
+  // though formatNumeric handles them. Root cause: irc-framework requests
+  // message-tags + server-time by default and virtually every modern server
+  // grants them, so the 'raw' event's `line` carries a leading IRCv3
+  // "@key=val;... " tag blob that formatNumeric didn't strip — verified live
+  // against a synthetic ircd with CAP negotiation, which delivered exactly
+  // this shape on client.on('raw', ...). This is the exact event shape observed.
+  it('routes a tagged welcome/MOTD numeric into the * status buffer (audit F4)', () => {
+    const { client, out } = makeConn()
+    client.emit('raw', {
+      line: '@time=2026-07-18T12:00:00.000Z;msgid=abc123 :server 001 bool :Welcome to the Network bool\r\n',
+      from_server: true,
+    })
+    const msg = out.find((m) => m.type === 'chat:msg' && (m as any).target === '*') as any
+    expect(msg).toMatchObject({ target: '*', from: '*', kind: 'notice', text: 'Welcome to the Network bool' })
+  })
+
   it('ignores client-originated raw lines', () => {
     const { client, out } = makeConn()
     client.emit('raw', { line: ':server 322 bool #chan 42 :a topic', from_server: false })

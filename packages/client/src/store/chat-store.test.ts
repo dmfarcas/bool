@@ -29,6 +29,29 @@ describe('chat store', () => {
     expect(useChat.getState().messages[key]!.map((m) => m.body)).toEqual(['hi'])
   })
 
+  it('net:state carries the full state and derives connected', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'connecting', nick: 'me' })
+    expect(useChat.getState().networks[1]!.state).toBe('connecting')
+    expect(useChat.getState().networks[1]!.connected).toBe(false)
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'me' })
+    expect(useChat.getState().networks[1]!.state).toBe('registered')
+    expect(useChat.getState().networks[1]!.connected).toBe(true)
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'reconnecting' })
+    expect(useChat.getState().networks[1]!.state).toBe('reconnecting')
+    expect(useChat.getState().networks[1]!.connected).toBe(false)
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'closed' })
+    expect(useChat.getState().networks[1]!.state).toBe('closed')
+    expect(useChat.getState().networks[1]!.connected).toBe(false)
+  })
+
   it('send() posts a chat:send for the selected target', () => {
     const { sock, open } = fakeSocket()
     useChat.getState().init(() => sock)

@@ -10,7 +10,7 @@ export const DEMO_FIXTURE: {
   messages: Record<string, StoredMsg[]>
 } = {
   networks: {
-    1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'you', connected: true },
+    1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'you', connected: true, state: 'registered' },
   },
   targets: {
     '1:#bool': { networkId: 1, target: '#bool', kind: 'channel', unread: 0,

@@ -9,8 +9,8 @@ import { CommandPalette, usePaletteShortcut } from './CommandPalette.js'
 function seedStore() {
   useChat.setState({
     networks: {
-      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
-      2: { id: 2, name: 'OFTC', host: 'irc.oftc.net', nick: 'dmf', connected: true },
+      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
+      2: { id: 2, name: 'OFTC', host: 'irc.oftc.net', nick: 'dmf', connected: true, state: 'registered' },
     },
     targets: {
       [targetKey(1, '#python')]: {

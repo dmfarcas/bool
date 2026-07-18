@@ -9,7 +9,7 @@ beforeEach(() => useChat.setState(useChat.getInitialState?.() ?? {}, true) as an
 function seedStore() {
   useChat.setState({
     networks: {
-      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
     targets: {},
     selected: null,

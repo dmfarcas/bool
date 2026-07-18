@@ -11,7 +11,7 @@ beforeEach(() => {
 function seedChannel(target = '#bool') {
   const key = targetKey(1, target)
   useChat.setState({
-    networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+    networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' } },
     targets: { [key]: { networkId: 1, target, kind: 'channel', unread: 0, names: [] } },
     messages: { [key]: [] },
     selected: key,

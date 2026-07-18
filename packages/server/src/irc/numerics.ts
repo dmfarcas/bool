@@ -7,6 +7,18 @@ const SUPPRESS = new Set(['353', '366', '332', '333'])
  */
 export function formatNumeric(rawLine: string, selfNick: string): string | null {
   let line = rawLine.trim()
+  // IRCv3 message-tags: a leading "@key=val;key2=val2 " tag blob before the
+  // server prefix. irc-framework requests message-tags + server-time by
+  // default and virtually every modern server (Libera, ergo, ...) supports
+  // them, so nearly every inbound line — including the post-registration
+  // numeric burst (001-005, MOTD, LUSERS) — arrives tagged. Strip it first,
+  // otherwise the numeric regex below never matches and every line is
+  // silently dropped.
+  if (line.startsWith('@')) {
+    const tagSp = line.indexOf(' ')
+    if (tagSp === -1) return null
+    line = line.slice(tagSp + 1)
+  }
   if (line.startsWith(':')) {
     const sp = line.indexOf(' ')
     if (sp === -1) return null

@@ -24,7 +24,7 @@ describe('Reactions', () => {
   function seed(reactionMap: Record<string, string[]>) {
     useChat.setState({
       selected: SELECTED,
-      networks: { 1: { id: 1, name: 'Freenode', host: 'irc.freenode.net', nick: 'me', connected: true } },
+      networks: { 1: { id: 1, name: 'Freenode', host: 'irc.freenode.net', nick: 'me', connected: true, state: 'registered' } },
       reactions: { [MSGID]: reactionMap },
     })
   }
@@ -109,7 +109,7 @@ describe('Reactions', () => {
   it('renders the + button even when there are no reactions (and msgid is provided)', () => {
     useChat.setState({
       selected: SELECTED,
-      networks: { 1: { id: 1, name: 'Freenode', host: 'irc.freenode.net', nick: 'me', connected: true } },
+      networks: { 1: { id: 1, name: 'Freenode', host: 'irc.freenode.net', nick: 'me', connected: true, state: 'registered' } },
       reactions: {},
     })
     render(<Reactions msgid={MSGID} />)

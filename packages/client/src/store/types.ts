@@ -30,12 +30,16 @@ export interface TargetState {
   mentions?: number
 }
 
+export type NetworkConnState = 'connecting' | 'registered' | 'reconnecting' | 'closed'
+
 export interface NetworkState {
   id: number
   name: string
   host: string
   nick: string
+  /** Derived: state === 'registered'. Kept for existing consumers. */
   connected: boolean
+  state: NetworkConnState
 }
 
 export interface SearchResults {

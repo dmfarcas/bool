@@ -87,7 +87,7 @@ describe('NetworkDirectory', () => {
     act(() => {
       useChat.setState({
         networks: {
-          7: { id: 7, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ada', connected: false },
+          7: { id: 7, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ada', connected: false, state: 'closed' },
         },
       })
     })
@@ -99,7 +99,7 @@ describe('NetworkDirectory', () => {
     // Pre-existing (previously added, disconnected) Libera network
     useChat.setState({
       networks: {
-        3: { id: 3, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ada', connected: false },
+        3: { id: 3, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ada', connected: false, state: 'closed' },
       },
     })
     const connectNetwork = vi.spyOn(useChat.getState(), 'connectNetwork').mockImplementation(() => {})

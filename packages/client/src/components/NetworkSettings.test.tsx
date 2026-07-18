@@ -15,7 +15,7 @@ afterEach(() => {
 function seedNetwork() {
   useChat.setState({
     networks: {
-      42: { id: 42, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      42: { id: 42, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
   })
 }
@@ -111,7 +111,7 @@ describe('NetworkSettings', () => {
   it('shows a Connect button for disconnected networks', () => {
     useChat.setState({
       networks: {
-        5: { id: 5, name: 'TestNet', host: 'irc.test.net', nick: 'me', connected: false },
+        5: { id: 5, name: 'TestNet', host: 'irc.test.net', nick: 'me', connected: false, state: 'closed' },
       },
     })
     render(<NetworkSettings onClose={() => {}} />)
