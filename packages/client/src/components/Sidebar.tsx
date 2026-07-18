@@ -208,7 +208,7 @@ export function Sidebar({ onOpenNetworkSettings }: SidebarProps = {}) {
     : []
 
   return (
-    <div style={{ display: 'contents' }}>
+    <>
       {/* Network rail */}
       <nav className="rail" aria-label="Networks">
         <div className="rail-logo" aria-label="bool">b</div>
@@ -261,6 +261,6 @@ export function Sidebar({ onOpenNetworkSettings }: SidebarProps = {}) {
           </div>
         )}
       </aside>
-    </div>
+    </>
   )
 }
