@@ -103,6 +103,8 @@ export interface ChatActions {
   listChannels(networkId: number, filter?: string): void
   /** Create/select a PM with `nick` on `networkId` and send `text`. */
   messageUser(networkId: number, nick: string, text: string): void
+  /** Create the PM target with `nick` on `networkId` if missing and select it. Sends nothing. */
+  openDm(networkId: number, nick: string): void
   /** Send a NOTICE to `target` (uses chat:send with notice flag). */
   notice(networkId: number, target: string, text: string): void
   /** Set away status with an optional message (omit message to clear). */

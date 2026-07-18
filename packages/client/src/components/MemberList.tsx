@@ -1,6 +1,8 @@
+import { useState, type MouseEvent } from 'react'
 import { useChat } from '../store/chat-store.js'
 import type { NameEntry } from '../store/types.js'
 import { EmptyState } from './primitives/EmptyState.js'
+import { UserPopover } from './UserPopover.js'
 
 // ---- Nick color hashing (mirrors MessageRow.tsx) ----
 const NICK_PALETTE = [
@@ -33,14 +35,15 @@ interface MemberRowProps {
   entry: NameEntry
   sigil?: string
   sigilColor?: string
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void
 }
 
-function MemberRow({ entry, sigil, sigilColor }: MemberRowProps) {
+function MemberRow({ entry, sigil, sigilColor, onClick }: MemberRowProps) {
   const color = hashNick(entry.nick)
   const initial = entry.nick[0]?.toUpperCase() ?? '?'
 
   return (
-    <div className="mem" title={entry.nick}>
+    <button type="button" className="mem" title={entry.nick} onClick={onClick}>
       <div className="av" style={{ background: color }}>
         <span style={{ color: 'var(--bg-0)', fontFamily: 'var(--mono)', fontWeight: 700, fontSize: '10px' }}>
           {initial}
@@ -56,7 +59,7 @@ function MemberRow({ entry, sigil, sigilColor }: MemberRowProps) {
         </span>
       )}
       <span className="nm">{entry.nick}</span>
-    </div>
+    </button>
   )
 }
 
@@ -65,9 +68,10 @@ interface MemberGroupProps {
   members: NameEntry[]
   sigil?: string
   sigilColor?: string
+  onSelect: (entry: NameEntry, e: MouseEvent<HTMLButtonElement>) => void
 }
 
-function MemberGroup({ label, members, sigil, sigilColor }: MemberGroupProps) {
+function MemberGroup({ label, members, sigil, sigilColor, onSelect }: MemberGroupProps) {
   if (members.length === 0) return null
   return (
     <div>
@@ -81,6 +85,7 @@ function MemberGroup({ label, members, sigil, sigilColor }: MemberGroupProps) {
           entry={entry}
           sigil={sigil}
           sigilColor={sigilColor}
+          onClick={(e) => onSelect(entry, e)}
         />
       ))}
     </div>
@@ -95,6 +100,8 @@ interface MemberListProps {
 export function MemberList({ collapsed = false, onToggleCollapse }: MemberListProps = {}) {
   const selected = useChat((s) => s.selected)
   const targets = useChat((s) => s.targets)
+  const networks = useChat((s) => s.networks)
+  const [pop, setPop] = useState<{ nick: string; x: number; y: number } | null>(null)
 
   const target = selected != null ? targets[selected] : null
   const names = target?.names ?? []
@@ -104,6 +111,14 @@ export function MemberList({ collapsed = false, onToggleCollapse }: MemberListPr
   const regular = names.filter((n) => !isOp(n) && !isVoiced(n))
 
   const totalCount = names.length
+
+  const nid = selected != null ? Number(selected.slice(0, selected.indexOf(':'))) : null
+  const ownNick = nid != null ? networks[nid]?.nick : undefined
+  const canOp = names.find((n) => n.nick === ownNick)?.modes.includes('o') ?? false
+
+  const openPopover = (entry: NameEntry, e: MouseEvent<HTMLButtonElement>) => {
+    setPop({ nick: entry.nick, x: e.clientX, y: e.clientY })
+  }
 
   return (
     <>
@@ -155,19 +170,31 @@ export function MemberList({ collapsed = false, onToggleCollapse }: MemberListPr
             members={ops}
             sigil="@"
             sigilColor="var(--amber)"
+            onSelect={openPopover}
           />
           <MemberGroup
             label="Voiced"
             members={voiced}
             sigil="+"
             sigilColor="var(--cyan)"
+            onSelect={openPopover}
           />
           <MemberGroup
             label="Online"
             members={regular}
+            onSelect={openPopover}
           />
         </div>
       ))}
+      {pop && nid != null && (
+        <UserPopover
+          networkId={nid}
+          nick={pop.nick}
+          canOp={canOp}
+          anchor={pop}
+          onClose={() => setPop(null)}
+        />
+      )}
     </>
   )
 }

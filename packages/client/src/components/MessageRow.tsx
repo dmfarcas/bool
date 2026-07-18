@@ -95,11 +95,15 @@ export interface MessageRowProps {
   msg: StoredMsg
   /** When true, this is a consecutive message from the same sender; hide nick/meta */
   grouped?: boolean
+  /** Called with (sender, clientX, clientY) when the sender nick is clicked. Opens a UserPopover. */
+  onNickClick?: (nick: string, x: number, y: number) => void
 }
 
-export function MessageRow({ msg, grouped }: MessageRowProps) {
+export function MessageRow({ msg, grouped, onNickClick }: MessageRowProps) {
   const time = formatTime(msg.ts)
   const nickColor = hashNick(msg.sender)
+  const ownNick = useChat((s) => s.networks[msg.networkId]?.nick)
+  const nickClickable = onNickClick != null && msg.sender !== '' && msg.sender !== '*' && msg.sender !== ownNick
 
   if (msg.kind === 'action') {
     if (grouped) {
@@ -213,9 +217,20 @@ export function MessageRow({ msg, grouped }: MessageRowProps) {
       <div className="gutter">{time}</div>
       <div className="body">
         <div className="msg-head">
-          <span className="nick" style={{ color: nickColor }}>
-            {msg.sender}
-          </span>
+          {nickClickable ? (
+            <button
+              type="button"
+              className="msg-nick-btn nick"
+              style={{ color: nickColor }}
+              onClick={(e) => onNickClick!(msg.sender, e.clientX, e.clientY)}
+            >
+              {msg.sender}
+            </button>
+          ) : (
+            <span className="nick" style={{ color: nickColor }}>
+              {msg.sender}
+            </span>
+          )}
         </div>
         {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
         <div className="text">

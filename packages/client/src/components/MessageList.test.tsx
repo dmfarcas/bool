@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, fireEvent } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import type { StoredMsg } from '@bool/shared'
 import type { WebSocketLike } from '../ws-client.js'
@@ -100,6 +100,35 @@ describe('MessageList — grouping (MessageRow direct)', () => {
     expect(c1.querySelectorAll('.msg').length).toBe(1)
     expect(c2.querySelectorAll('.msg').length).toBe(1)
     expect(c2.querySelectorAll('.cont').length).toBe(0)
+  })
+})
+
+describe('MessageRow — click nick opens UserPopover (Task 9)', () => {
+  const t = 1_700_000_000_000
+
+  it('renders the nick as a clickable button and reports the sender + click coords', () => {
+    const m = msg({ id: 1, sender: 'ada', body: 'hi', ts: t, networkId: 1 })
+    const onNickClick = vi.fn()
+    const { container } = render(<MessageRow msg={m} grouped={false} onNickClick={onNickClick} />)
+    const btn = container.querySelector('.msg-nick-btn')
+    expect(btn).not.toBeNull()
+    fireEvent.click(btn!, { clientX: 42, clientY: 7 })
+    expect(onNickClick).toHaveBeenCalledWith('ada', 42, 7)
+  })
+
+  it('does not render a clickable nick for our own sent messages', () => {
+    useChat.setState({
+      networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true } },
+    })
+    const m = msg({ id: 2, sender: 'dmf', body: 'hi', ts: t, networkId: 1 })
+    const { container } = render(<MessageRow msg={m} grouped={false} onNickClick={vi.fn()} />)
+    expect(container.querySelector('.msg-nick-btn')).toBeNull()
+  })
+
+  it('does not render a clickable nick for the "*" server pseudo-sender', () => {
+    const m = msg({ id: 3, sender: '*', body: 'MOTD', ts: t, networkId: 1 })
+    const { container } = render(<MessageRow msg={m} grouped={false} onNickClick={vi.fn()} />)
+    expect(container.querySelector('.msg-nick-btn')).toBeNull()
   })
 })
 

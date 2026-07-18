@@ -288,6 +288,17 @@ describe('chat store', () => {
     expect(useChat.getState().selected).toBe(key)
     expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chat:send', networkId: 1, target: 'bob', text: 'hey' }))
   })
+
+  it('openDm creates + selects the PM target without sending anything', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    vi.mocked(sock.send).mockClear() // drop the 'hello' handshake frame sent on open
+    useChat.getState().openDm(1, 'ada')
+    expect(useChat.getState().selected).toBe('1:ada')
+    expect(useChat.getState().targets['1:ada']).toMatchObject({ kind: 'pm', target: 'ada' })
+    expect(sock.send).not.toHaveBeenCalled()
+  })
 })
 
 describe('chat-store — WS-6 command actions', () => {

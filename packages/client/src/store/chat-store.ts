@@ -473,6 +473,17 @@ function createActions(
       _send?.({ type: 'chat:send', networkId, target: nick, text })
     },
 
+    openDm(networkId: number, nick: string) {
+      const key = targetKey(networkId, nick)
+      set((state) => ({
+        selected: key,
+        targets: {
+          ...state.targets,
+          [key]: state.targets[key] ?? { networkId, target: nick, kind: 'pm', unread: 0 },
+        },
+      }))
+    },
+
     select(key: string) {
       set({ selected: key })
       // Clear unread (and mentions) for the selected target

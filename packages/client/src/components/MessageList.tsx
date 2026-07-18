@@ -6,6 +6,7 @@ import { MessageRow } from './MessageRow.js'
 import { LiveLog } from './primitives/LiveLog.js'
 import { EmptyState } from './primitives/EmptyState.js'
 import { HistorySkeleton } from './HistorySkeleton.js'
+import { UserPopover } from './UserPopover.js'
 
 /** Heuristic settle time (ms) for detecting an empty channel vs. one still loading history.
  * Replace with a real `loadingHistory` store flag when the store exposes one. */
@@ -14,6 +15,8 @@ export const SKELETON_SETTLE_MS = 4000
 export function MessageList() {
   const selected = useChat((s) => s.selected)
   const messages = useChat((s) => s.messages)
+  const targets = useChat((s) => s.targets)
+  const networks = useChat((s) => s.networks)
   const loadHistory = useChat((s) => s.loadHistory)
   const markRead = useChat((s) => s.markRead)
 
@@ -23,6 +26,12 @@ export function MessageList() {
   // Debounce timer for marking read on incoming messages
   const markReadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [loadingHistory, setLoadingHistory] = useState(false)
+  const [pop, setPop] = useState<{ networkId: number; nick: string; x: number; y: number } | null>(null)
+
+  const nid = selected != null ? Number(selected.slice(0, selected.indexOf(':'))) : null
+  const selectedTarget = selected != null ? targets[selected] : null
+  const ownNick = nid != null ? networks[nid]?.nick : undefined
+  const canOp = (selectedTarget?.names ?? []).find((n) => n.nick === ownNick)?.modes.includes('o') ?? false
 
   // When selected target changes: load history + mark read immediately (no debounce)
   useEffect(() => {
@@ -75,7 +84,14 @@ export function MessageList() {
       prev.kind === msg.kind &&
       msg.kind !== 'notice' &&
       msg.ts - prev.ts < 5 * 60 * 1000 // 5 min threshold for grouping
-    return <MessageRow key={msg.id} msg={msg} grouped={grouped} />
+    return (
+      <MessageRow
+        key={msg.id}
+        msg={msg}
+        grouped={grouped}
+        onNickClick={(nick, x, y) => setPop({ networkId: msg.networkId, nick, x, y })}
+      />
+    )
   }
 
   if (msgs.length === 0 && loadingHistory) {
@@ -121,6 +137,15 @@ export function MessageList() {
           ),
         }}
       />
+      {pop && (
+        <UserPopover
+          networkId={pop.networkId}
+          nick={pop.nick}
+          canOp={canOp}
+          anchor={pop}
+          onClose={() => setPop(null)}
+        />
+      )}
     </LiveLog>
   )
 }

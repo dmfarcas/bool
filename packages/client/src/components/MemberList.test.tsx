@@ -84,6 +84,15 @@ describe('MemberList', () => {
     expect(screen.getByText('3')).toBeInTheDocument()
   })
 
+  it('click a member row opens the UserPopover; Message selects a DM with them', () => {
+    seedWithNames()
+    render(<MemberList />)
+    fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))
+    expect(screen.getByRole('menu', { name: /phillmac/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Message' }))
+    expect(useChat.getState().selected).toBe(targetKey(1, 'phillmac'))
+  })
+
   it('collapse toggle button hides the member list body', () => {
     seedWithNames()
     let collapsed = false

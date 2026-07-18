@@ -1096,6 +1096,11 @@
   font-size: 13px;
   color: var(--ink-1);
   transition: background 0.12s, color 0.12s;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  font-family: inherit;
 }
 
 .mem:hover {
@@ -1137,6 +1142,52 @@
   font-family: var(--mono);
   font-weight: 700;
   flex: none;
+}
+
+/* ---- User popover (click a nick anywhere) ---- */
+.user-pop {
+  position: fixed;
+  z-index: 950;
+  min-width: 160px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px -8px var(--shadow-overlay, rgba(0,0,0,.6));
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.user-pop-nick {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.user-pop-item {
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink-0);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.user-pop-item:hover,
+.user-pop-item:focus-visible {
+  background: var(--bg-4);
+}
+
+.msg-nick-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
 /* ===========================================================================
