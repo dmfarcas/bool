@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import * as http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { extractMeta, fetchPreview } from './link-preview.js'
 import { getDb } from './db.js'
 import { ensureAppSchema } from './schema.js'
@@ -198,5 +200,42 @@ describe('fetchPreview', () => {
 
     expect(result.ok).toBe(false)
     expect(result.url).toBe('https://timeout.com/')
+  })
+
+  // Audit F6 root cause: pinnedGet's custom `lookup` option (used to pin the
+  // fetch to the SSRF-validated IP) didn't handle Node's Happy-Eyeballs
+  // calling convention (`{ all: true }`, default-on since Node 20, invoked
+  // for any non-literal-IP hostname). Node's http/https client would call
+  // back with a single address/family pair, which Node's internals reject
+  // as an invalid response to an `all: true` request — throwing
+  // ERR_INVALID_IP_ADDRESS deep inside connection setup. fetchPreview's
+  // outer try/catch swallowed this as an ordinary fetch failure, so EVERY
+  // real public URL silently produced { ok: false }, and manager.ts's
+  // .catch(() => {}) then hid it a second time. This exercises the REAL
+  // fetchHtml (realFetchHtml -> pinnedGet) against a real local HTTP
+  // server via a non-literal hostname, only stubbing assertPublicUrl so the
+  // loopback fixture passes the (correct, and intentionally untouched)
+  // SSRF guard.
+  it('fetches via a hostname (not a literal IP) through the real pinnedGet path — regression for the Happy-Eyeballs lookup bug', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' })
+      res.end(`<html><head><meta property="og:title" content="Hostname Fixture" /></head></html>`)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+    const port = (server.address() as AddressInfo).port
+    const url = `http://localhost:${port}/`
+
+    try {
+      const mockAssertPublicUrl = vi.fn().mockResolvedValue({ url: new URL(url), ip: '127.0.0.1' })
+
+      // No fetchHtml override — this runs the real realFetchHtml/pinnedGet
+      // code, including the pinned `lookup` option under test.
+      const result = await fetchPreview(url, { assertPublicUrl: mockAssertPublicUrl })
+
+      expect(result.ok).toBe(true)
+      expect(result.title).toBe('Hostname Fixture')
+    } finally {
+      server.close()
+    }
   })
 })

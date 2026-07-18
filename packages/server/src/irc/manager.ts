@@ -84,10 +84,13 @@ export class IrcManager {
                   ...(res.image !== undefined ? { image: res.image } : {}),
                   ...(res.siteName !== undefined ? { siteName: res.siteName } : {}),
                 })
+              } else {
+                console.warn('[preview] not ok', res.url)
               }
             })
-            .catch(() => {
-              // Silently swallow — preview failure is non-fatal
+            .catch((err) => {
+              // Preview failure must stay non-fatal — log, never throw.
+              console.warn('[preview] failed', urlMatch[0], err?.message)
             })
         }
       }

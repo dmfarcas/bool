@@ -176,6 +176,35 @@ function pinnedGet(url: URL, ip: string): Promise<{ body: string; location?: str
 
     const timer = setTimeout(() => reject(new Error('timeout')), FETCH_TIMEOUT_MS)
 
+    // Pin to the pre-validated IP to prevent DNS rebinding.
+    //
+    // Node's Happy Eyeballs (autoSelectFamily, default-on since Node 20) calls
+    // this lookup function with `{ all: true }` and expects the callback to
+    // receive an ARRAY of { address, family } — not a single address/family
+    // pair. The official @types/node signature for `http.RequestOptions.lookup`
+    // only models the single-address form, so this is typed loosely (`any`)
+    // and cast into `options` below. Without the `all` branch, Node throws
+    // ERR_INVALID_IP_ADDRESS deep inside its connection logic, which
+    // pinnedGet's caller swallows as an ordinary fetch failure — the preview
+    // silently comes back ok:false.
+    const pinnedLookup = (_hostname: string, ...rest: unknown[]) => {
+      const family = ip.includes(':') ? 6 : 4
+      // Node may call lookup(hostname, callback) with no options object, or
+      // lookup(hostname, options, callback) — options.all triggers the
+      // array-returning form.
+      const opts = rest.length > 1 ? (rest[0] as { all?: boolean } | undefined) : undefined
+      const cb = (rest.length > 1 ? rest[1] : rest[0]) as (
+        err: Error | null,
+        address: string | Array<{ address: string; family: number }>,
+        family?: number,
+      ) => void
+      if (opts?.all === true) {
+        cb(null, [{ address: ip, family }])
+      } else {
+        cb(null, ip, family)
+      }
+    }
+
     const options: http.RequestOptions = {
       hostname: url.hostname,
       port: url.port || (url.protocol === 'https:' ? 443 : 80),
@@ -186,10 +215,7 @@ function pinnedGet(url: URL, ip: string): Promise<{ body: string; location?: str
         Accept: 'text/html,application/xhtml+xml',
         'Accept-Language': 'en-US,en;q=0.5',
       },
-      // Pin to the pre-validated IP to prevent DNS rebinding
-      lookup: (_hostname: string, _opts: unknown, callback: (err: Error | null, address: string, family: number) => void) => {
-        callback(null, ip, ip.includes(':') ? 6 : 4)
-      },
+      lookup: pinnedLookup as unknown as http.RequestOptions['lookup'],
     }
 
     const req = mod.get(options as any, (res) => {
