@@ -1,0 +1,35 @@
+# .github/workflows/ci.yml
+name: ci
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build and start the real stack
+        run: docker compose -f docker-compose.ci.yml up -d --build
+      - name: Install smoke deps
+        run: npm install ws@8
+      - name: Run the cold-start smoke (signup → IRC → restart → intact)
+        run: BOOL_IRC_HOST=irc node tools/ci-smoke.mjs
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.ci.yml logs
