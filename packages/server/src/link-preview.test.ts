@@ -202,6 +202,33 @@ describe('fetchPreview', () => {
     expect(result.url).toBe('https://timeout.com/')
   })
 
+  it('populates an internal `reason` string when fetchHtml throws (not sent to clients, used for server-side diagnostics)', async () => {
+    const mockFetchHtml = vi.fn().mockRejectedValue(new Error('HTTP 404'))
+    const mockAssertPublicUrl = vi.fn().mockResolvedValue({ url: new URL('https://not-found.com/'), ip: '1.1.1.1' })
+
+    const result = await fetchPreview('https://not-found.com/', {
+      fetchHtml: mockFetchHtml,
+      assertPublicUrl: mockAssertPublicUrl,
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.reason).toBe('HTTP 404')
+  })
+
+  it('populates an internal `reason` string when assertPublicUrl (the SSRF guard) throws', async () => {
+    const mockFetchHtml = vi.fn()
+    const mockAssertPublicUrl = vi.fn().mockRejectedValue(new Error('SSRF: blocked address 10.0.0.1 for internal.local'))
+
+    const result = await fetchPreview('https://internal2.local/', {
+      fetchHtml: mockFetchHtml,
+      assertPublicUrl: mockAssertPublicUrl,
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.reason).toBe('SSRF: blocked address 10.0.0.1 for internal.local')
+    expect(mockFetchHtml).not.toHaveBeenCalled()
+  })
+
   // Audit F6 root cause: pinnedGet's custom `lookup` option (used to pin the
   // fetch to the SSRF-validated IP) didn't handle Node's Happy-Eyeballs
   // calling convention (`{ all: true }`, default-on since Node 20, invoked

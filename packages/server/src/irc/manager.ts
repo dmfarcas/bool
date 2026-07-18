@@ -85,7 +85,7 @@ export class IrcManager {
                   ...(res.siteName !== undefined ? { siteName: res.siteName } : {}),
                 })
               } else {
-                console.warn('[preview] not ok', res.url)
+                console.warn('[preview] not ok', res.url, res.reason)
               }
             })
             .catch((err) => {
