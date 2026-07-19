@@ -83,3 +83,12 @@ export function removeNetwork(userId: string, id: number): number {
   const result = getDb().prepare('DELETE FROM networks WHERE user_id = ? AND id = ?').run(userId, id)
   return result.changes
 }
+
+export function setAutoConnect(userId: string, networkId: number, on: boolean): void {
+  getDb().prepare(`UPDATE networks SET auto_connect = ? WHERE user_id = ? AND id = ?`).run(on ? 1 : 0, userId, networkId)
+}
+
+export function listAutoConnect(): Array<{ userId: string; networkId: number }> {
+  const rows = getDb().prepare(`SELECT user_id, id FROM networks WHERE auto_connect = 1`).all() as { user_id: string; id: number }[]
+  return rows.map((r) => ({ userId: r.user_id, networkId: r.id }))
+}

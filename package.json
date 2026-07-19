@@ -9,13 +9,15 @@
     "test": "vitest run",
     "test:all": "pnpm -r test",
     "typecheck": "pnpm --filter @bool/shared build && pnpm -r typecheck",
-    "dev": "pnpm -r --parallel dev"
+    "dev": "pnpm -r --parallel dev",
+    "ci:smoke": "node tools/ci-smoke.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
     "vitest": "^3.0.0",
     "prettier": "^3.3.0",
     "tsx": "^4.19.0",
-    "@types/node": "^20.14.0"
+    "@types/node": "^20.14.0",
+    "ws": "^8.18.0"
   }
 }

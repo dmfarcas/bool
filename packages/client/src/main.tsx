@@ -6,6 +6,7 @@ import './styles/base.css'
 import { applyAppearance, useAppearance } from './theme.js'
 import { useChat } from './store/chat-store.js'
 import { initDeepLinks } from './deeplink.js'
+import { seedDemo } from './dev-seed.js'
 import { App } from './App.js'
 
 // Register the service worker (vite-plugin-pwa; no-ops where unsupported)
@@ -18,7 +19,7 @@ initDeepLinks()
 applyAppearance(useAppearance.getState().theme, useAppearance.getState().density)
 
 // Debug/e2e hook: expose the stores for tooling (harmless; not a data source).
-;(window as unknown as { __bool?: unknown }).__bool = { useChat, useAppearance }
+;(window as unknown as { __bool?: unknown }).__bool = { useChat, useAppearance, seedDemo }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

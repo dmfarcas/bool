@@ -6,6 +6,7 @@
  */
 
 import LinkifyIt from 'linkify-it'
+import { nickBoundaryPattern } from '../store/chat-store.js'
 
 // ---- mIRC color map ----
 // Maps mIRC color numbers (0–15) to CSS variables from tokens.css.
@@ -182,4 +183,133 @@ export function linkify(text: string): LinkSegment[] {
   }
 
   return result
+}
+
+// ---- parseIrc — unified pipeline: fences → linkify → mentions → mIRC codes ----
+//
+// Combines linkify() + parseIrcText() (both still exported/used standalone
+// elsewhere) with two additions: code fences (block ``` and inline `code`)
+// and an optional self-nick inline-mention highlight. Returns raw text in
+// every segment — render as React elements, never dangerouslySetInnerHTML.
+
+export type IrcSegment =
+  | ({ kind: 'text' } & IrcTextSegment)
+  | { kind: 'link'; text: string; url: string }
+  | { kind: 'mention'; text: string }
+  | { kind: 'code'; text: string; lang?: string; block: boolean }
+
+export interface ParseIrcOptions {
+  /** Our own nick — occurrences at an IRC nick boundary become `{ kind: 'mention' }`
+   * segments. Omit (default) to skip mention parsing entirely. */
+  selfNick?: string
+}
+
+interface RawPart {
+  kind: 'code' | 'plain'
+  text: string
+  lang?: string
+  block?: boolean
+}
+
+const FENCE_RE = /```(\w*)\n?([\s\S]*?)```/g
+const INLINE_CODE_RE = /`([^`\n]+)`/g
+
+/** Split raw inline (non-fenced) text on single-backtick spans. */
+function splitInlineCode(text: string, out: RawPart[]): void {
+  INLINE_CODE_RE.lastIndex = 0
+  let last = 0
+  let m: RegExpExecArray | null
+  while ((m = INLINE_CODE_RE.exec(text))) {
+    if (m.index > last) out.push({ kind: 'plain', text: text.slice(last, m.index) })
+    out.push({ kind: 'code', text: m[1]!, block: false })
+    last = INLINE_CODE_RE.lastIndex
+  }
+  if (last < text.length) out.push({ kind: 'plain', text: text.slice(last) })
+}
+
+/** Split raw body on ``` fences first (block code), then split the plain
+ * remainder on inline `code` spans. Fence content never gets linkified,
+ * mention-highlighted, or mIRC-formatted — it's rendered verbatim. */
+function splitFences(body: string): RawPart[] {
+  const out: RawPart[] = []
+  FENCE_RE.lastIndex = 0
+  let last = 0
+  let m: RegExpExecArray | null
+  while ((m = FENCE_RE.exec(body))) {
+    if (m.index > last) splitInlineCode(body.slice(last, m.index), out)
+    const lang = m[1] || undefined
+    const text = (m[2] ?? '').replace(/\n$/, '')
+    out.push({ kind: 'code', text, block: true, ...(lang ? { lang } : {}) })
+    last = FENCE_RE.lastIndex
+  }
+  if (last < body.length) splitInlineCode(body.slice(last), out)
+  return out
+}
+
+interface MentionPart {
+  text: string
+  mention?: boolean
+}
+
+/** Split `text` around every boundary-matched occurrence of `nick`, reusing
+ * the exact boundary pattern chat-store's mentionsNick() tests with — single
+ * source of truth for what counts as "a mention". */
+function splitMentions(text: string, nick: string): MentionPart[] {
+  const re = new RegExp(nickBoundaryPattern(nick), 'gi')
+  const parts: MentionPart[] = []
+  let last = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    const lead = m[1] ?? ''
+    const nickMatch = m[2] ?? ''
+    const matchStart = m.index + lead.length
+    if (matchStart > last) parts.push({ text: text.slice(last, matchStart) })
+    parts.push({ text: nickMatch, mention: true })
+    last = matchStart + nickMatch.length
+    if (re.lastIndex <= last) re.lastIndex = last // guard against zero-width stalls
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) })
+  return parts
+}
+
+/**
+ * Parse a raw IRC message body into a flat, render-ready segment list:
+ * code fences/spans, URLs, an optional self-mention highlight, and mIRC
+ * formatting codes — in that precedence order. Existing callers of
+ * linkify()/parseIrcText() are untouched; this is an additive, opt-in API.
+ */
+export function parseIrc(body: string, opts: ParseIrcOptions = {}): IrcSegment[] {
+  const segments: IrcSegment[] = []
+
+  for (const part of splitFences(body)) {
+    if (part.kind === 'code') {
+      segments.push({
+        kind: 'code',
+        text: part.text,
+        block: part.block ?? false,
+        ...(part.lang ? { lang: part.lang } : {}),
+      })
+      continue
+    }
+
+    for (const ls of linkify(part.text)) {
+      if (ls.url) {
+        segments.push({ kind: 'link', text: ls.text, url: ls.url })
+        continue
+      }
+
+      const mentionParts = opts.selfNick ? splitMentions(ls.text, opts.selfNick) : [{ text: ls.text }]
+      for (const mp of mentionParts) {
+        if (mp.mention) {
+          segments.push({ kind: 'mention', text: mp.text })
+          continue
+        }
+        for (const seg of parseIrcText(mp.text)) {
+          segments.push({ kind: 'text', ...seg })
+        }
+      }
+    }
+  }
+
+  return segments
 }

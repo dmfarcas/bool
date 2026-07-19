@@ -25,4 +25,12 @@ describe('protocol', () => {
   it('rejects a hello missing clientVersion', () => {
     expect(() => parseClientMessage(JSON.stringify({ type: 'hello' }))).toThrow()
   })
+
+  it('parses session:targets', () => {
+    const msg = parseServerMessage(JSON.stringify({
+      type: 'session:targets',
+      targets: [{ networkId: 1, target: '#dev', kind: 'channel', unread: 3 }],
+    }))
+    expect(msg.type).toBe('session:targets')
+  })
 })

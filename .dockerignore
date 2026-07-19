@@ -1,0 +1,15 @@
+# .dockerignore
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.log
+.git
+.github
+docs
+design
+*.db
+*.db-*
+media
+.env
+.env.*

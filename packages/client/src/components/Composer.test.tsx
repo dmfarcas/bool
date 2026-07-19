@@ -3,6 +3,16 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { Composer } from './Composer.js'
 import { useChat } from '../store/chat-store.js'
 
+// Mock emoji-mart so jsdom doesn't try to render the picker (mirrors Reactions.test.tsx)
+vi.mock('@emoji-mart/react', () => ({
+  default: ({ onEmojiSelect }: { onEmojiSelect: (e: { native: string }) => void }) => (
+    <div data-testid="emoji-picker">
+      <button onClick={() => onEmojiSelect({ native: '🎉' })}>🎉</button>
+    </div>
+  ),
+}))
+vi.mock('@emoji-mart/data', () => ({ default: {} }))
+
 describe('Composer', () => {
   let sendMock: ReturnType<typeof vi.fn>
 
@@ -182,5 +192,28 @@ describe('Composer typing timer', () => {
     // Advance past idle timeout — since we unmounted, idle timer is cleared
     vi.advanceTimersByTime(5001)
     expect(setTypingSpy).toHaveBeenCalledTimes(callCountAtUnmount)
+  })
+})
+
+describe('Composer — emoji button (Task 16)', () => {
+  let sendMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    sendMock = vi.fn()
+    useChat.setState((useChat as any).getInitialState(), true)
+  })
+
+  it('opens the emoji picker and inserts the picked emoji at the cursor', () => {
+    render(<Composer onSend={sendMock} />)
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+
+    expect(screen.queryByTestId('emoji-picker')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /emoji/i }))
+    expect(screen.getByTestId('emoji-picker')).toBeInTheDocument()
+
+    fireEvent.change(textarea, { target: { value: 'hi ' } })
+    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    expect(textarea.value).toContain('🎉')
+    expect(screen.queryByTestId('emoji-picker')).not.toBeInTheDocument()
   })
 })

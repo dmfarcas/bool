@@ -110,9 +110,16 @@ function collect(
 }
 
 describe('ws irc integration', () => {
-  it('adds a network, connects, joins, sends — over the WS protocol', async () => {
-    const cookie = await signUpCookie()
+  // The invite gate only exempts the very first account in the DB (bootstrap
+  // admin) — every subsequent public sign-up needs an invite code. So this
+  // whole describe block shares one signed-up session across its tests
+  // rather than calling signUpCookie() again per test.
+  let cookie: string
+  beforeAll(async () => {
+    cookie = await signUpCookie()
+  })
 
+  it('adds a network, connects, joins, sends — over the WS protocol', async () => {
     // Step 1: add network, wait for net:list with at least one entry.
     // The server now sends an initial net:list on connect (may be empty), so
     // we wait for the one that arrives after net:add (which has networks.length >= 1).
@@ -146,5 +153,72 @@ describe('ws irc integration', () => {
     expect(after.some((m) => m.type === 'net:state' && m.state === 'registered')).toBe(true)
     expect(after.some((m) => m.type === 'chan:join' && m.channel === '#x')).toBe(true)
     expect(lastClient.say).toHaveBeenCalledWith('#x', 'hello')
+  }, 10000)
+
+  it('chat:send{notice:true}, user:away, chan:names:req, and user:invite reach the IRC client (audit B6)', async () => {
+    const msgs = await collect(
+      cookie,
+      (ws) => {
+        ws.send(JSON.stringify({ type: 'hello', clientVersion: 1 }))
+        ws.send(JSON.stringify({ type: 'net:add', name: 'B6Net', host: 'h', port: 6697, tls: true, nick: 'bool' }))
+      },
+      (m) => m.some((x) => x.type === 'net:list' && x.networks.some((n: any) => n.name === 'B6Net')),
+    )
+    const list = msgs.filter((m) => m.type === 'net:list').find((m) => m.networks.some((n: any) => n.name === 'B6Net'))
+    const netId = list.networks.find((n: any) => n.name === 'B6Net').id
+
+    const after = await collect(
+      cookie,
+      async (ws, waitFor) => {
+        ws.send(JSON.stringify({ type: 'hello', clientVersion: 1 }))
+        ws.send(JSON.stringify({ type: 'net:connect', networkId: netId }))
+        await waitFor((m) => m.some((x) => x.type === 'net:state' && x.state === 'registered'))
+        ws.send(JSON.stringify({ type: 'chat:send', networkId: netId, target: 'ada', text: 'heads up', notice: true }))
+        ws.send(JSON.stringify({ type: 'user:away', networkId: netId, message: 'brb' }))
+        ws.send(JSON.stringify({ type: 'chan:names:req', networkId: netId, channel: '#x' }))
+        ws.send(JSON.stringify({ type: 'user:invite', networkId: netId, nick: 'ada', channel: '#x' }))
+        // No server->client ack for the above; gate on a subsequent join event instead.
+        ws.send(JSON.stringify({ type: 'chan:join', networkId: netId, channel: '#x' }))
+      },
+      (m) => m.some((x) => x.type === 'chan:join' && x.channel === '#x'),
+    )
+    expect(after.some((m) => m.type === 'chan:join' && m.channel === '#x')).toBe(true)
+    expect(lastClient.raw).toHaveBeenCalledWith('NOTICE ada :heads up')
+    expect(lastClient.say).not.toHaveBeenCalledWith('ada', 'heads up')
+    expect(lastClient.raw).toHaveBeenCalledWith('AWAY :brb')
+    expect(lastClient.raw).toHaveBeenCalledWith('NAMES #x')
+    expect(lastClient.raw).toHaveBeenCalledWith('INVITE ada #x')
+  }, 10000)
+
+  it('replies net:error for notice/away/names/invite when the network is not connected (audit B6)', async () => {
+    const msgs = await collect(
+      cookie,
+      (ws) => {
+        ws.send(JSON.stringify({ type: 'hello', clientVersion: 1 }))
+        ws.send(JSON.stringify({ type: 'net:add', name: 'UnconnectedNet', host: 'h', port: 6697, tls: true, nick: 'bool' }))
+      },
+      (m) => m.some((x) => x.type === 'net:list' && x.networks.some((n: any) => n.name === 'UnconnectedNet')),
+    )
+    const list = msgs.filter((m) => m.type === 'net:list').find((m) => m.networks.some((n: any) => n.name === 'UnconnectedNet'))
+    const netId = list.networks.find((n: any) => n.name === 'UnconnectedNet').id
+
+    // Never send net:connect — the manager has no live connection for this network.
+    const after = await collect(
+      cookie,
+      (ws) => {
+        ws.send(JSON.stringify({ type: 'hello', clientVersion: 1 }))
+        ws.send(JSON.stringify({ type: 'chat:send', networkId: netId, target: 'ada', text: 'heads up', notice: true }))
+        ws.send(JSON.stringify({ type: 'user:away', networkId: netId, message: 'brb' }))
+        ws.send(JSON.stringify({ type: 'chan:names:req', networkId: netId, channel: '#x' }))
+        ws.send(JSON.stringify({ type: 'user:invite', networkId: netId, nick: 'ada', channel: '#x' }))
+      },
+      (m) => m.filter((x) => x.type === 'net:error' && x.networkId === netId).length >= 4,
+    )
+    const errors = after.filter((m) => m.type === 'net:error' && m.networkId === netId)
+    expect(errors).toHaveLength(4)
+    for (const e of errors) {
+      expect(e.networkId).toBe(netId)
+      expect(e.message).toBe('not connected')
+    }
   }, 10000)
 })

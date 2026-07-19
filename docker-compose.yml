@@ -1,0 +1,20 @@
+# docker-compose.yml
+services:
+  bool:
+    build: .
+    image: bool:latest
+    ports:
+      - "3030:3030"
+    volumes:
+      - bool-data:/data
+    environment:
+      # Public URL users hit (change when deploying behind a domain/proxy)
+      BETTER_AUTH_URL: http://localhost:3030
+      # Optional: pin your own secret instead of the auto-generated one
+      # BETTER_AUTH_SECRET: change-me-to-a-long-random-string
+      # Optional: extra allowed origins (same-origin needs none)
+      # BOOL_TRUSTED_ORIGINS: https://bool.example.com
+    restart: unless-stopped
+
+volumes:
+  bool-data:

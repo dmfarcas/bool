@@ -71,6 +71,14 @@ export function ensureAppSchema(db: Database.Database): void {
       site_name TEXT,
       fetched_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS invites (
+      code TEXT PRIMARY KEY,
+      created_by TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      used_by TEXT,
+      used_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_invites_creator ON invites(created_by);
   `)
 
   // Idempotent migration: add reply_to column to existing databases.
@@ -78,5 +86,11 @@ export function ensureAppSchema(db: Database.Database): void {
     db.exec('ALTER TABLE messages ADD COLUMN reply_to TEXT')
   } catch (e: any) {
     if (!e?.message?.includes('duplicate column name')) throw e
+  }
+
+  // auto_connect: 1 = operator had this network connected; resume it on boot.
+  const cols = db.prepare(`PRAGMA table_info(networks)`).all() as { name: string }[]
+  if (!cols.some((c) => c.name === 'auto_connect')) {
+    db.exec(`ALTER TABLE networks ADD COLUMN auto_connect INTEGER NOT NULL DEFAULT 0`)
   }
 }

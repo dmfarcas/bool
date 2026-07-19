@@ -89,7 +89,7 @@ export class IrcConnection {
 
     client.on('registered', () => {
       this.connected = true
-      this.sink({ type: 'net:state', networkId: nid, name: this.config.name, state: 'registered', nick: client.user.nick })
+      this.sink({ type: 'net:state', networkId: nid, name: this.config.name, state: 'registered', nick: client.user.nick, caps: client.network.cap.enabled })
     })
     client.on('reconnecting', () => {
       this.connected = false
@@ -102,14 +102,22 @@ export class IrcConnection {
 
     client.on('message', (e: any) => {
       if (e.type !== 'privmsg' && e.type !== 'notice' && e.type !== 'action') return
+      const self = !!e.nick && e.nick === client.user.nick
+      const isChannel = typeof e.target === 'string' && (e.target.startsWith('#') || e.target.startsWith('&'))
+      // A PM's raw target is the RECIPIENT. For incoming PMs that's our own
+      // nick — useless as a thread key. Key PM threads by the counterparty.
+      const target = !isChannel && !self && typeof e.target === 'string'
+        && e.target.toLowerCase() === client.user.nick.toLowerCase()
+          ? (e.nick ?? e.target)
+          : e.target
       this.sink({
         type: 'chat:msg',
         networkId: nid,
-        target: e.target,
+        target,
         from: e.nick ?? '',
         kind: e.type,
         text: e.message ?? '',
-        self: !!e.nick && e.nick === client.user.nick,
+        self,
         ...(e.tags?.msgid ? { msgid: e.tags.msgid } : {}),
         ...(typeof e.time === 'number' ? { time: e.time } : {}),
         ...(e.account ? { account: e.account } : {}),
@@ -159,6 +167,14 @@ export class IrcConnection {
     client.on('nick', (e: any) => {
       this.sink({ type: 'presence:nick', networkId: nid, oldNick: e.nick, newNick: e.new_nick })
     })
+    client.on('away', (e: any) => {
+      if (e.nick && e.nick !== client.user.nick)
+        this.sink({ type: 'presence:away', networkId: nid, nick: e.nick, away: true })
+    })
+    client.on('back', (e: any) => {
+      if (e.nick && e.nick !== client.user.nick)
+        this.sink({ type: 'presence:away', networkId: nid, nick: e.nick, away: false })
+    })
     client.on('topic', (e: any) => {
       this.sink({ type: 'chan:topic', networkId: nid, channel: e.channel, topic: e.topic ?? '' })
     })
@@ -169,6 +185,22 @@ export class IrcConnection {
         channel: e.channel,
         users: (e.users ?? []).map((u: any) => ({ nick: u.nick, modes: u.modes ?? [] })),
       })
+    })
+
+    client.on('channel list', (channels: any[]) => {
+      this.sink({
+        type: 'chan:list:results',
+        networkId: nid,
+        channels: (channels ?? []).map((c: any) => ({
+          name: String(c.channel ?? ''),
+          users: Number(c.num_users ?? 0),
+          topic: String(c.topic ?? ''),
+        })),
+        done: false,
+      })
+    })
+    client.on('channel list end', () => {
+      this.sink({ type: 'chan:list:results', networkId: nid, channels: [], done: true })
     })
 
     client.on('raw', (e: any) => {
@@ -200,6 +232,18 @@ export class IrcConnection {
   }
   whois(nick: string): void {
     this.client?.raw(`WHOIS ${stripCrlf(nick)}`)
+  }
+  notice(target: string, text: string): void {
+    this.client?.raw(`NOTICE ${stripCrlf(target)} :${stripCrlf(text)}`)
+  }
+  setAway(message?: string): void {
+    this.client?.raw(message ? `AWAY :${stripCrlf(message)}` : 'AWAY')
+  }
+  invite(nick: string, channel: string): void {
+    this.client?.raw(`INVITE ${stripCrlf(nick)} ${stripCrlf(channel)}`)
+  }
+  requestNames(channel: string): void {
+    this.client?.raw(`NAMES ${stripCrlf(channel)}`)
   }
   listChannels(filter?: string): void {
     this.client?.raw(`LIST${filter ? ` ${stripCrlf(filter)}` : ''}`)

@@ -7,6 +7,8 @@ import { useChat } from '../store/chat-store.js'
 
 export interface NetworkSettingsProps {
   onClose: () => void
+  /** When provided, render a "Back to directory" affordance (advanced-leaf mode). */
+  onBack?: () => void
 }
 
 // ---------------------------------------------------------------------------
@@ -99,7 +101,7 @@ const submitBtnStyle: React.CSSProperties = {
 // NetworkSettings
 // ---------------------------------------------------------------------------
 
-export function NetworkSettings({ onClose }: NetworkSettingsProps) {
+export function NetworkSettings({ onClose, onBack }: NetworkSettingsProps) {
   const networks = useChat((s) => s.networks)
 
   // Form state
@@ -145,6 +147,20 @@ export function NetworkSettings({ onClose }: NetworkSettingsProps) {
 
   return (
     <div>
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to directory"
+          style={{
+            background: 'none', border: 'none', color: 'var(--ink-1)',
+            fontFamily: 'var(--mono)', fontSize: 12, cursor: 'pointer',
+            padding: '4px 2px', marginBottom: 10, minHeight: 24,
+          }}
+        >
+          ← Back to directory
+        </button>
+      )}
       {/* Add Network Form */}
       <form onSubmit={handleSubmit}>
         <div style={fieldStyle}>

@@ -21,6 +21,7 @@ const emptyState: ChatState = {
   reactions: {},
   replyingTo: null,
   previews: {},
+  channelList: null,
 }
 
 let _msgIdCounter = 0
@@ -54,9 +55,46 @@ function mergeMessages(existing: StoredMsg[], incoming: StoredMsg[]): StoredMsg[
   return all.length > 500 ? all.slice(all.length - 500) : all
 }
 
+// Set by the join() action when the user initiates a join; matched (and
+// cleared) by the chan:join reducer once the server confirms it, so the
+// resulting select() only fires for user-initiated joins — not for a
+// server-replayed rejoin on reconnect/boot (Task 4's session resume).
+let _pendingJoin: string | null = null
+
 function inferKind(target: string): TargetKind {
   if (target === '*') return 'status'
   return target.startsWith('#') || target.startsWith('&') ? 'channel' : 'pm'
+}
+
+export function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// IRC nick boundary chars: a nick occurrence must not be preceded/followed by
+// nick-ish characters ([A-Za-z0-9_\-\[\]\\^{}|`]) — otherwise "dmfoo" would
+// falsely match nick "dmf". Single source of truth: both mentionsNick() (unread/
+// mentions bump) and irc-format's inline-mention parser (rendering) build their
+// regex from this pattern so the definition of "a mention" never drifts apart.
+const NICK_BOUNDARY_CHARS = 'A-Za-z0-9_\\-\\[\\]\\\\^{}|`'
+
+/** Regex SOURCE (no flags) for `nick` at an IRC boundary. Group 1 is the
+ * (possibly empty) leading boundary char; group 2 is the nick match itself,
+ * cased as found in the text. The trailing boundary is a zero-width lookahead
+ * so callers can splice segments back together without losing a character. */
+export function nickBoundaryPattern(nick: string): string {
+  return `(^|[^${NICK_BOUNDARY_CHARS}])(${escapeRegExp(nick)})(?=[^${NICK_BOUNDARY_CHARS}]|$)`
+}
+
+export function mentionsNick(body: string, nick: string | undefined): boolean {
+  if (!nick) return false
+  return new RegExp(nickBoundaryPattern(nick), 'i').test(body)
+}
+
+/** Build a client-synthesized, sender-less 'system' line (join/part/quit) for
+ * the message stream. Never persisted/queried server-side and must never bump
+ * unread/mentions — callers merge it into state.messages only. */
+function systemMsg(networkId: number, target: string, body: string): StoredMsg {
+  return { id: nextMsgId(), networkId, target, sender: '', kind: 'system', body, ts: Date.now() }
 }
 
 function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<ChatState> {
@@ -64,12 +102,27 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
     case 'net:list': {
       const networks = { ...state.networks }
       for (const net of msg.networks) {
+        const existing = state.networks[net.id]
+        // net:list is sent on every WS subscribe (including internal reconnects
+        // that don't reset Zustand state — T3). It only carries a coarse
+        // `connected` boolean, not the fine-grained state or caps, so we must
+        // preserve prior per-network fields across the rebuild rather than
+        // clobbering them: caps (set by net:state on registration) and a live
+        // transient 'connecting'/'reconnecting' state must survive.
+        const netState =
+          net.connected
+            ? 'registered'
+            : existing?.state === 'connecting' || existing?.state === 'reconnecting'
+              ? existing.state
+              : 'closed'
         networks[net.id] = {
           id: net.id,
           name: net.name,
           host: net.host,
           nick: net.nick,
-          connected: net.connected,
+          connected: netState === 'registered',
+          state: netState,
+          caps: existing?.caps,
         }
       }
       return { networks }
@@ -85,7 +138,9 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
             ...existing,
             name: msg.name,
             nick: msg.nick ?? existing.nick,
+            state: msg.state,
             connected: msg.state === 'registered',
+            caps: msg.caps ?? existing.caps,
           },
         },
       }
@@ -113,6 +168,10 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       const shouldBumpUnread = !msg.self && !isSelected
       const unread = (existingTarget?.unread ?? 0) + (shouldBumpUnread ? 1 : 0)
 
+      const ownNick = state.networks[msg.networkId]?.nick
+      const isMention = shouldBumpUnread && msg.kind !== 'notice' && mentionsNick(msg.text, ownNick)
+      const mentions = (existingTarget?.mentions ?? 0) + (isMention ? 1 : 0)
+
       return {
         messages: { ...state.messages, [key]: newMessages },
         targets: {
@@ -122,6 +181,7 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
             target: msg.target,
             kind: inferKind(msg.target),
             unread,
+            mentions,
             names: existingTarget?.names,
             topic: existingTarget?.topic,
           },
@@ -170,7 +230,17 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       const existing = state.targets[key]
       if (msg.self) {
         // We joined the channel — ensure target exists
+        const select = _pendingJoin === key.toLowerCase()
+        if (select) _pendingJoin = null
+        // Only announce a fresh join — a resumed/replayed rejoin (session
+        // resume, auto-reconnect) arrives with `existing` already populated
+        // and has no msgid, so dedup can't catch it; suppress the synthetic
+        // line in that case instead.
+        const sys = existing
+          ? null
+          : systemMsg(msg.networkId, msg.channel, `→ you joined ${msg.channel}`)
         return {
+          ...(select ? { selected: key } : {}),
           targets: {
             ...state.targets,
             [key]: existing ?? {
@@ -180,16 +250,21 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
               unread: 0,
             },
           },
+          ...(sys != null
+            ? { messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) } }
+            : {}),
         }
       }
       // Someone else joined — add them to the names list
       if (!existing) return {}
       const names = [...(existing.names ?? []), { nick: msg.nick, modes: [] }]
+      const sys = systemMsg(msg.networkId, msg.channel, `→ ${msg.nick} joined`)
       return {
         targets: {
           ...state.targets,
           [key]: { ...existing, names },
         },
+        messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) },
       }
     }
 
@@ -198,23 +273,37 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       const existing = state.targets[key]
       if (!existing) return {}
       const names = (existing.names ?? []).filter((n) => n.nick !== msg.nick)
+      const sys = systemMsg(
+        msg.networkId,
+        msg.channel,
+        `← ${msg.nick} left${msg.reason ? ` (${msg.reason})` : ''}`,
+      )
       return {
         targets: {
           ...state.targets,
           [key]: { ...existing, names },
         },
+        messages: { ...state.messages, [key]: mergeMessages(state.messages[key] ?? [], [sys]) },
       }
     }
 
     case 'presence:quit': {
-      // Remove the nick from all targets in this network
+      // Remove the nick from every target in this network where they were a member —
+      // and append a system quit line to each of those channels' message streams.
       const targets = { ...state.targets }
+      const messages = { ...state.messages }
       for (const [key, t] of Object.entries(targets)) {
-        if (t.networkId === msg.networkId && t.names) {
-          targets[key] = { ...t, names: t.names.filter((n) => n.nick !== msg.nick) }
+        if (t.networkId === msg.networkId && t.names?.some((n) => n.nick === msg.nick)) {
+          targets[key] = { ...t, names: t.names!.filter((n) => n.nick !== msg.nick) }
+          const sys = systemMsg(
+            msg.networkId,
+            t.target,
+            `⇐ ${msg.nick} quit${msg.reason ? ` (${msg.reason})` : ''}`,
+          )
+          messages[key] = mergeMessages(messages[key] ?? [], [sys])
         }
       }
-      return { targets }
+      return { targets, messages }
     }
 
     case 'presence:nick': {
@@ -225,6 +314,21 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
           targets[key] = {
             ...t,
             names: t.names.map((n) => n.nick === msg.oldNick ? { ...n, nick: msg.newNick } : n),
+          }
+        }
+      }
+      return { targets }
+    }
+
+    case 'presence:away': {
+      // Flip the away flag on every matching names entry across this network's targets —
+      // same iteration shape as presence:quit/presence:nick above.
+      const targets = { ...state.targets }
+      for (const [key, t] of Object.entries(targets)) {
+        if (t.networkId === msg.networkId && t.names?.some((n) => n.nick === msg.nick)) {
+          targets[key] = {
+            ...t,
+            names: t.names!.map((n) => n.nick === msg.nick ? { ...n, away: msg.away } : n),
           }
         }
       }
@@ -303,6 +407,17 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
       return { reactions }
     }
 
+    case 'session:targets': {
+      const targets = { ...state.targets }
+      for (const t of msg.targets) {
+        const key = targetKey(t.networkId, t.target)
+        if (!targets[key]) {
+          targets[key] = { networkId: t.networkId, target: t.target, kind: t.kind, unread: t.unread }
+        }
+      }
+      return { targets }
+    }
+
     case 'preview:result': {
       if (!msg.ok) return {}
       return {
@@ -317,6 +432,20 @@ function reduceServerMessage(state: ChatState, msg: ServerMessage): Partial<Chat
             image: msg.image,
             siteName: msg.siteName,
           },
+        },
+      }
+    }
+
+    case 'chan:list:results': {
+      // Ignore stale batches for a network the store isn't currently tracking
+      // a list for (e.g. left over from a previous listChannels() call whose
+      // reset raced with in-flight batches from the old request).
+      if (!state.channelList || state.channelList.networkId !== msg.networkId) return {}
+      return {
+        channelList: {
+          networkId: msg.networkId,
+          channels: [...state.channelList.channels, ...msg.channels],
+          done: msg.done,
         },
       }
     }
@@ -342,15 +471,16 @@ function createActions(
       const client = createWsClient({ url: '/ws', socketFactory })
       _send = (msg) => client.send(msg)
 
-      client.onOpen(() => set({ connection: 'open' }))
+      client.onOpen(() => {
+        set({ connection: 'open' })
+        // Re-sent on every (re)connect: the server subscribes + replays state per socket.
+        client.send({ type: 'hello', clientVersion: PROTOCOL_VERSION })
+      })
       client.onClose(() => set({ connection: 'closed' }))
 
       client.onMessage((msg: ServerMessage) => {
         set((state) => reduceServerMessage(state, msg))
       })
-
-      // Send hello (ws-client queues it until open)
-      client.send({ type: 'hello', clientVersion: PROTOCOL_VERSION })
     },
 
     addNetwork(input) {
@@ -366,6 +496,7 @@ function createActions(
     },
 
     join(networkId: number, channel: string) {
+      _pendingJoin = targetKey(networkId, channel).toLowerCase()
       _send?.({ type: 'chan:join', networkId, channel })
     },
 
@@ -404,7 +535,24 @@ function createActions(
     },
 
     listChannels(networkId: number, filter?: string) {
+      set({ channelList: { networkId, channels: [], done: false } })
       _send?.({ type: 'chan:list', networkId, ...(filter ? { filter } : {}) })
+    },
+
+    notice(networkId: number, target: string, text: string) {
+      _send?.({ type: 'chat:send', networkId, target, text, notice: true })
+    },
+
+    setAway(networkId: number, message?: string) {
+      _send?.({ type: 'user:away', networkId, ...(message ? { message } : {}) })
+    },
+
+    invite(networkId: number, nick: string, channel: string) {
+      _send?.({ type: 'user:invite', networkId, nick, channel })
+    },
+
+    names(networkId: number, channel: string) {
+      _send?.({ type: 'chan:names:req', networkId, channel })
     },
 
     messageUser(networkId: number, nick: string, text: string) {
@@ -419,13 +567,24 @@ function createActions(
       _send?.({ type: 'chat:send', networkId, target: nick, text })
     },
 
+    openDm(networkId: number, nick: string) {
+      const key = targetKey(networkId, nick)
+      set((state) => ({
+        selected: key,
+        targets: {
+          ...state.targets,
+          [key]: state.targets[key] ?? { networkId, target: nick, kind: 'pm', unread: 0 },
+        },
+      }))
+    },
+
     select(key: string) {
       set({ selected: key })
-      // Clear unread for the selected target
+      // Clear unread (and mentions) for the selected target
       const targets = get().targets
       const t = targets[key]
-      if (t && t.unread > 0) {
-        set({ targets: { ...targets, [key]: { ...t, unread: 0 } } })
+      if (t && (t.unread > 0 || (t.mentions ?? 0) > 0)) {
+        set({ targets: { ...targets, [key]: { ...t, unread: 0, mentions: 0 } } })
       }
     },
 
@@ -465,7 +624,7 @@ function createActions(
         return {
           readMarkers: { ...state.readMarkers, [key]: ts },
           targets: t
-            ? { ...state.targets, [key]: { ...t, unread: 0 } }
+            ? { ...state.targets, [key]: { ...t, unread: 0, mentions: 0 } }
             : state.targets,
         }
       })

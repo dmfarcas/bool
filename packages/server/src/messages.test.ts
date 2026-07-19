@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { getDb } from './db.js'
 import { ensureAppSchema } from './schema.js'
-import { storeMessage, searchMessages, getHistory, pruneOlderThan, parseSearch } from './messages.js'
+import { setReadMarker } from './read-markers.js'
+import { storeMessage, searchMessages, getHistory, pruneOlderThan, parseSearch, listRecentTargets } from './messages.js'
 
 beforeAll(() => ensureAppSchema(getDb()))
 
@@ -93,6 +94,23 @@ describe('messages store', () => {
     const msg = hist.find((m) => m.body === 'a reply message')
     expect(msg).toBeDefined()
     expect((msg as any).replyTo).toBe('m1')
+  })
+
+  it('listRecentTargets: distinct targets with unread counts, ordered by recency', () => {
+    const now = Date.now()
+    const ts1 = now - 3000 // first #a message (will be marked read)
+    const ts2 = now - 1000 // second #a message (unread, most recent overall)
+    const ts3 = now - 2000 // ada message (unread)
+    storeMessage('uTargets', base({ target: '#a', body: 'hello', ts: ts1 }))
+    storeMessage('uTargets', base({ target: '#a', body: 'world', ts: ts2 }))
+    storeMessage('uTargets', base({ target: 'ada', body: 'hi there', ts: ts3 }))
+    setReadMarker('uTargets', 1, '#a', ts1)
+
+    const result = listRecentTargets('uTargets')
+    expect(result).toEqual([
+      { networkId: 1, target: '#a', kind: 'channel', unread: 1 },
+      { networkId: 1, target: 'ada', kind: 'pm', unread: 1 },
+    ])
   })
 
   it('user-scope injection: adversarial queries as uY cannot see messages stored for uX', () => {

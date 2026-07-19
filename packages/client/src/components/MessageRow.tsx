@@ -2,7 +2,7 @@ import type { StoredMsg } from '@bool/shared'
 import { IrcBody } from './IrcBody.js'
 import { Reactions } from './Reactions.js'
 import { ReplyContext } from './ReplyContext.js'
-import { useChat } from '../store/chat-store.js'
+import { useChat, mentionsNick } from '../store/chat-store.js'
 import { linkify } from './irc-format.js'
 import { InlineMedia, isImageUrl } from './InlineMedia.js'
 import { LinkPreview } from './LinkPreview.js'
@@ -95,53 +95,118 @@ export interface MessageRowProps {
   msg: StoredMsg
   /** When true, this is a consecutive message from the same sender; hide nick/meta */
   grouped?: boolean
+  /** Called with (sender, clientX, clientY) when the sender nick is clicked. Opens a UserPopover. */
+  onNickClick?: (nick: string, x: number, y: number) => void
+  /** When set, a `.daybar` divider (e.g. "Today", "Yesterday", "Mar 14") is rendered
+   * above this row — piggybacked on MessageList's row mapping, not a fake data row. */
+  dayDivider?: string | null
 }
 
-export function MessageRow({ msg, grouped }: MessageRowProps) {
+export function MessageRow({ msg, grouped, onNickClick, dayDivider }: MessageRowProps) {
   const time = formatTime(msg.ts)
   const nickColor = hashNick(msg.sender)
+  const ownNick = useChat((s) => s.networks[msg.networkId]?.nick)
+  const nickClickable = onNickClick != null && msg.sender !== '' && msg.sender !== '*' && msg.sender !== ownNick
+  const isSelfMention = msg.kind !== 'system' && mentionsNick(msg.body, ownNick)
+
+  const daybar = dayDivider ? (
+    <div className="daybar">
+      <span>{dayDivider}</span>
+    </div>
+  ) : null
+
+  if (msg.kind === 'system') {
+    return (
+      <>
+        {daybar}
+        <div className="sys">
+          <span className="gutter">{time}</span>
+          <span>{msg.body}</span>
+        </div>
+      </>
+    )
+  }
 
   if (msg.kind === 'action') {
     if (grouped) {
       return (
-        <div className="cont">
+        <>
+          {daybar}
+          <div className={`cont${isSelfMention ? ' self-mention' : ''}`}>
+            <div className="gutter">{time}</div>
+            <div className="body">
+              {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
+              <div className="text" style={{ fontStyle: 'italic', color: 'var(--ink-1)' }}>
+                * <span style={{ color: nickColor }}>{msg.sender}</span>{' '}
+                <IrcBody text={msg.body} selfNick={ownNick} />
+              </div>
+              <MessageMedia body={msg.body} />
+              {msg.msgid && <Reactions msgid={msg.msgid} />}
+            </div>
+            {msg.msgid && <ReplyButton msgid={msg.msgid} />}
+          </div>
+        </>
+      )
+    }
+    return (
+      <>
+        {daybar}
+        <div className={`msg${isSelfMention ? ' self-mention' : ''}`}>
           <div className="gutter">{time}</div>
           <div className="body">
             {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
             <div className="text" style={{ fontStyle: 'italic', color: 'var(--ink-1)' }}>
               * <span style={{ color: nickColor }}>{msg.sender}</span>{' '}
-              <IrcBody text={msg.body} />
+              <IrcBody text={msg.body} selfNick={ownNick} />
             </div>
             <MessageMedia body={msg.body} />
             {msg.msgid && <Reactions msgid={msg.msgid} />}
           </div>
           {msg.msgid && <ReplyButton msgid={msg.msgid} />}
         </div>
-      )
-    }
-    return (
-      <div className="msg">
-        <div className="gutter">{time}</div>
-        <div className="body">
-          {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
-          <div className="text" style={{ fontStyle: 'italic', color: 'var(--ink-1)' }}>
-            * <span style={{ color: nickColor }}>{msg.sender}</span>{' '}
-            <IrcBody text={msg.body} />
-          </div>
-          <MessageMedia body={msg.body} />
-          {msg.msgid && <Reactions msgid={msg.msgid} />}
-        </div>
-        {msg.msgid && <ReplyButton msgid={msg.msgid} />}
-      </div>
+      </>
     )
   }
 
   if (msg.kind === 'notice') {
     if (grouped) {
       return (
-        <div className="cont">
+        <>
+          {daybar}
+          <div className="cont">
+            <div className="gutter">{time}</div>
+            <div className="body">
+              {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
+              <div
+                className="text"
+                style={{
+                  color: 'var(--ink-2)',
+                  fontStyle: 'italic',
+                  borderLeft: '2px solid var(--line-2)',
+                  paddingLeft: '8px',
+                }}
+              >
+                <IrcBody text={msg.body} selfNick={ownNick} />
+              </div>
+              <MessageMedia body={msg.body} />
+              {msg.msgid && <Reactions msgid={msg.msgid} />}
+            </div>
+            {msg.msgid && <ReplyButton msgid={msg.msgid} />}
+          </div>
+        </>
+      )
+    }
+    return (
+      <>
+        {daybar}
+        <div className="msg">
           <div className="gutter">{time}</div>
           <div className="body">
+            <div className="msg-head">
+              <span className="nick" style={{ color: 'var(--ink-2)' }}>
+                -{msg.sender}-
+              </span>
+            </div>
             {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
             <div
               className="text"
@@ -152,79 +217,69 @@ export function MessageRow({ msg, grouped }: MessageRowProps) {
                 paddingLeft: '8px',
               }}
             >
-              <IrcBody text={msg.body} />
+              <IrcBody text={msg.body} selfNick={ownNick} />
             </div>
             <MessageMedia body={msg.body} />
             {msg.msgid && <Reactions msgid={msg.msgid} />}
           </div>
           {msg.msgid && <ReplyButton msgid={msg.msgid} />}
         </div>
-      )
-    }
-    return (
-      <div className="msg">
-        <div className="gutter">{time}</div>
-        <div className="body">
-          <div className="msg-head">
-            <span className="nick" style={{ color: 'var(--ink-2)' }}>
-              -{msg.sender}-
-            </span>
-          </div>
-          {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
-          <div
-            className="text"
-            style={{
-              color: 'var(--ink-2)',
-              fontStyle: 'italic',
-              borderLeft: '2px solid var(--line-2)',
-              paddingLeft: '8px',
-            }}
-          >
-            <IrcBody text={msg.body} />
-          </div>
-          <MessageMedia body={msg.body} />
-          {msg.msgid && <Reactions msgid={msg.msgid} />}
-        </div>
-        {msg.msgid && <ReplyButton msgid={msg.msgid} />}
-      </div>
+      </>
     )
   }
 
   // Default: regular privmsg
   if (grouped) {
     return (
-      <div className="cont">
+      <>
+        {daybar}
+        <div className={`cont${isSelfMention ? ' self-mention' : ''}`}>
+          <div className="gutter">{time}</div>
+          <div className="body">
+            {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
+            <div className="text">
+              <IrcBody text={msg.body} selfNick={ownNick} />
+            </div>
+            <MessageMedia body={msg.body} />
+            {msg.msgid && <Reactions msgid={msg.msgid} />}
+          </div>
+          {msg.msgid && <ReplyButton msgid={msg.msgid} />}
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {daybar}
+      <div className={`msg${isSelfMention ? ' self-mention' : ''}`}>
         <div className="gutter">{time}</div>
         <div className="body">
+          <div className="msg-head">
+            {nickClickable ? (
+              <button
+                type="button"
+                className="msg-nick-btn nick"
+                style={{ color: nickColor }}
+                onClick={(e) => onNickClick!(msg.sender, e.clientX, e.clientY)}
+              >
+                {msg.sender}
+              </button>
+            ) : (
+              <span className="nick" style={{ color: nickColor }}>
+                {msg.sender}
+              </span>
+            )}
+          </div>
           {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
           <div className="text">
-            <IrcBody text={msg.body} />
+            <IrcBody text={msg.body} selfNick={ownNick} />
           </div>
           <MessageMedia body={msg.body} />
           {msg.msgid && <Reactions msgid={msg.msgid} />}
         </div>
         {msg.msgid && <ReplyButton msgid={msg.msgid} />}
       </div>
-    )
-  }
-
-  return (
-    <div className="msg">
-      <div className="gutter">{time}</div>
-      <div className="body">
-        <div className="msg-head">
-          <span className="nick" style={{ color: nickColor }}>
-            {msg.sender}
-          </span>
-        </div>
-        {msg.replyTo && <ReplyContext replyTo={msg.replyTo} />}
-        <div className="text">
-          <IrcBody text={msg.body} />
-        </div>
-        <MessageMedia body={msg.body} />
-        {msg.msgid && <Reactions msgid={msg.msgid} />}
-      </div>
-      {msg.msgid && <ReplyButton msgid={msg.msgid} />}
-    </div>
+    </>
   )
 }

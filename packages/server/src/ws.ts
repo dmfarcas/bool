@@ -2,8 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { parseClientMessage, PROTOCOL_VERSION, type ServerMessage } from '@bool/shared'
 import { getSessionFromHeaders } from './auth-routes.js'
 import { hub, ircManager } from './irc/singleton.js'
-import { createNetwork, removeNetwork, listNetworks } from './networks.js'
-import { searchMessages, getHistory } from './messages.js'
+import { createNetwork, removeNetwork, listNetworks, setAutoConnect } from './networks.js'
+import { searchMessages, getHistory, listRecentTargets } from './messages.js'
 import { setReadMarker, listReadMarkers } from './read-markers.js'
 
 export function serverTimeNow(): number {
@@ -43,6 +43,7 @@ export function registerWebSocket(app: FastifyInstance): void {
     // Send current state to the freshly-subscribed socket.
     sendNetList()
     send({ type: 'read:list', markers: listReadMarkers(userId) })
+    send({ type: 'session:targets', targets: listRecentTargets(userId) })
 
     const handleMessage = (msg: ReturnType<typeof parseClientMessage>) => {
       switch (msg.type) {
@@ -76,9 +77,11 @@ export function registerWebSocket(app: FastifyInstance): void {
           break
         case 'net:connect':
           ircManager.connectNetwork(userId, msg.networkId)
+          setAutoConnect(userId, msg.networkId, true)
           break
         case 'net:disconnect':
           ircManager.disconnectNetwork(userId, msg.networkId)
+          setAutoConnect(userId, msg.networkId, false)
           sendNetList()
           break
         case 'chan:join':
@@ -114,7 +117,24 @@ export function registerWebSocket(app: FastifyInstance): void {
         case 'chat:send': {
           const ok = msg.action
             ? ircManager.sendAction(userId, msg.networkId, msg.target, msg.text)
-            : ircManager.say(userId, msg.networkId, msg.target, msg.text, msg.replyTo)
+            : msg.notice
+              ? ircManager.notice(userId, msg.networkId, msg.target, msg.text)
+              : ircManager.say(userId, msg.networkId, msg.target, msg.text, msg.replyTo)
+          if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
+          break
+        }
+        case 'user:away': {
+          const ok = ircManager.setAway(userId, msg.networkId, msg.message)
+          if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
+          break
+        }
+        case 'user:invite': {
+          const ok = ircManager.invite(userId, msg.networkId, msg.nick, msg.channel)
+          if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
+          break
+        }
+        case 'chan:names:req': {
+          const ok = ircManager.requestNames(userId, msg.networkId, msg.channel)
           if (!ok) send({ type: 'net:error', networkId: msg.networkId, message: 'not connected' })
           break
         }

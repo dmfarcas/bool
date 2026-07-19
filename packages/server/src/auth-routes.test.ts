@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.js'
+import { signUpUser } from '../test/signup.js'
 
 let app: FastifyInstance
 
@@ -22,11 +23,7 @@ describe('auth routes', () => {
 
   it('signs up, then /api/me returns the user via the session cookie', async () => {
     const name = uniq()
-    const signup = await app.inject({
-      method: 'POST',
-      url: '/api/auth/sign-up/email',
-      payload: { email: `${name}@example.test`, password: 'password1234', name, username: name },
-    })
+    const signup = await signUpUser(app, name)
     expect(signup.statusCode).toBeLessThan(400)
     const cookie = signup.headers['set-cookie']
     expect(cookie).toBeTruthy()
@@ -50,11 +47,7 @@ describe('auth routes', () => {
   it('sign-out round-trip: session is invalidated afterwards, and sign-out carries multiple Set-Cookie headers', async () => {
     // Step 1 – sign up and obtain a session cookie
     const name = uniq()
-    const signup = await app.inject({
-      method: 'POST',
-      url: '/api/auth/sign-up/email',
-      payload: { email: `${name}@example.test`, password: 'password1234', name, username: name },
-    })
+    const signup = await signUpUser(app, name)
     expect(signup.statusCode).toBeLessThan(400)
     const signupCookies = signup.headers['set-cookie']
     expect(signupCookies).toBeTruthy()

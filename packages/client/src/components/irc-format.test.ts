@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import React from 'react'
-import { parseIrcText, linkify } from './irc-format.js'
+import { parseIrcText, linkify, parseIrc } from './irc-format.js'
 import { MessageRow } from './MessageRow.js'
 import type { StoredMsg } from '@bool/shared'
 
@@ -111,6 +111,70 @@ describe('linkify', () => {
     // Should have no url property (treated as plain text)
     const link = result.find((s) => s.url)
     expect(link).toBeUndefined()
+  })
+})
+
+describe('parseIrc — inline mentions (Task 15)', () => {
+  it('wraps our nick in a mention segment', () => {
+    const segs = parseIrc('hey dmf: look at this', { selfNick: 'dmf' })
+    expect(segs.some((s) => s.kind === 'mention' && s.text === 'dmf')).toBe(true)
+  })
+
+  it('does not treat a nick-like substring as a mention (boundary check)', () => {
+    const segs = parseIrc('dmfoo said hi', { selfNick: 'dmf' })
+    expect(segs.some((s) => s.kind === 'mention')).toBe(false)
+  })
+
+  it('with no selfNick, never emits a mention segment', () => {
+    const segs = parseIrc('hey dmf: look at this')
+    expect(segs.some((s) => s.kind === 'mention')).toBe(false)
+  })
+
+  it('preserves the surrounding text around the mention', () => {
+    const segs = parseIrc('hey dmf: look', { selfNick: 'dmf' })
+    const text = segs.map((s) => s.text).join('')
+    expect(text).toBe('hey dmf: look')
+  })
+})
+
+describe('parseIrc — code fences (Task 15)', () => {
+  it('parses a triple-backtick fence into a code segment with language', () => {
+    const segs = parseIrc('```python\nprint(1)\n```')
+    const code = segs.find((s) => s.kind === 'code') as any
+    expect(code.lang).toBe('python')
+    expect(code.text).toBe('print(1)')
+    expect(code.block).toBe(true)
+  })
+
+  it('inline `code` spans become code segments', () => {
+    const segs = parseIrc('use `git rebase` carefully')
+    const code = segs.find((s) => s.kind === 'code' && s.text === 'git rebase') as any
+    expect(code).toBeDefined()
+    expect(code.block).toBeFalsy()
+    expect(code.lang).toBeUndefined()
+  })
+
+  it('surrounding plain text around a fence is preserved as text/link segments', () => {
+    const segs = parseIrc('before\n```\ncode here\n```\nafter')
+    const before = segs.find((s) => s.kind === 'text' && s.text.includes('before'))
+    const after = segs.find((s) => s.kind === 'text' && s.text.includes('after'))
+    expect(before).toBeDefined()
+    expect(after).toBeDefined()
+  })
+})
+
+describe('parseIrc — link + mIRC color parity with linkify/parseIrcText', () => {
+  it('still linkifies URLs as link segments', () => {
+    const segs = parseIrc('check https://x.com out')
+    const link = segs.find((s) => s.kind === 'link')
+    expect(link).toBeDefined()
+    expect((link as any).url).toBe('https://x.com')
+  })
+
+  it('still applies mIRC color codes to text segments', () => {
+    const segs = parseIrc('\x034red text\x03')
+    const seg = segs.find((s) => s.kind === 'text' && s.text === 'red text') as any
+    expect(seg?.color).toBe('var(--m-red)')
   })
 })
 

@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { useChat, targetKey } from '../store/chat-store.js'
 import { MemberList } from './MemberList.js'
 
@@ -8,7 +8,7 @@ const KEY = targetKey(1, '#python')
 function seedWithNames() {
   useChat.setState({
     networks: {
-      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
     targets: {
       [KEY]: {
@@ -82,5 +82,81 @@ describe('MemberList', () => {
     seedWithNames()
     render(<MemberList />)
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('click a member row opens the UserPopover; Message selects a DM with them', () => {
+    seedWithNames()
+    render(<MemberList />)
+    fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))
+    expect(screen.getByRole('menu', { name: /phillmac/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Message' }))
+    expect(useChat.getState().selected).toBe(targetKey(1, 'phillmac'))
+  })
+
+  // Task 9 review fix: the popover's channel context is frozen at click time from the CURRENT
+  // selected target — Kick must fire with the concrete channel, never an empty/stale one.
+  it('op action from the popover dispatches with the concrete selected channel', () => {
+    seedWithNames()
+    useChat.setState({ networks: { 1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'ChanServ', connected: true, state: 'registered' } } })
+    const kick = vi.spyOn(useChat.getState(), 'kick').mockImplementation(() => {})
+    render(<MemberList />)
+    fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Kick' }))
+    expect(kick).toHaveBeenCalledWith(1, '#python', 'phillmac')
+    kick.mockRestore()
+  })
+
+  it('closes the popover when the selected target changes (e.g. a keyboard-driven selection)', () => {
+    seedWithNames()
+    render(<MemberList />)
+    fireEvent.click(screen.getByRole('button', { name: /phillmac/i }))
+    expect(screen.getByRole('menu', { name: /phillmac/i })).toBeInTheDocument()
+    act(() => { useChat.setState({ selected: targetKey(1, '#other') }) })
+    expect(screen.queryByRole('menu', { name: /phillmac/i })).not.toBeInTheDocument()
+  })
+
+  it('dims away members with the .away class (Task 16)', () => {
+    useChat.setState({
+      networks: {
+        1: { id: 1, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
+      },
+      targets: {
+        [KEY]: {
+          networkId: 1,
+          target: '#python',
+          kind: 'channel',
+          unread: 0,
+          names: [
+            { nick: 'ChanServ', modes: ['o', '@'] },
+            { nick: 'phillmac', modes: [], away: true },
+          ],
+        },
+      },
+      selected: KEY,
+      connection: 'open',
+      messages: {},
+      readMarkers: {},
+      searchResults: null,
+    })
+    render(<MemberList />)
+    const away = screen.getByRole('button', { name: /phillmac/i })
+    const notAway = screen.getByRole('button', { name: /chanserv/i })
+    expect(away.className).toContain('away')
+    expect(notAway.className).not.toContain('away')
+  })
+
+  it('collapse toggle button hides the member list body', () => {
+    seedWithNames()
+    let collapsed = false
+    const onToggle = () => { collapsed = !collapsed }
+    const { rerender } = render(<MemberList collapsed={collapsed} onToggleCollapse={onToggle} />)
+    // Members are visible initially
+    expect(screen.getByText('ChanServ')).toBeInTheDocument()
+    // Click the collapse toggle
+    fireEvent.click(screen.getByRole('button', { name: /collapse members/i }))
+    // Re-render with collapsed=true
+    rerender(<MemberList collapsed={true} onToggleCollapse={onToggle} />)
+    // Members should no longer be visible
+    expect(screen.queryByText('ChanServ')).not.toBeInTheDocument()
   })
 })

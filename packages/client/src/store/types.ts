@@ -17,6 +17,8 @@ export type TargetKind = 'channel' | 'pm' | 'status'
 export interface NameEntry {
   nick: string
   modes: string[]
+  /** Client-side only: set from presence:away, not present on the wire from chan:names. */
+  away?: boolean
 }
 
 export interface TargetState {
@@ -26,14 +28,22 @@ export interface TargetState {
   unread: number
   names?: NameEntry[]
   topic?: string
+  /** Count of unread messages that mention our nick (subset of `unread`). */
+  mentions?: number
 }
+
+export type NetworkConnState = 'connecting' | 'registered' | 'reconnecting' | 'closed'
 
 export interface NetworkState {
   id: number
   name: string
   host: string
   nick: string
+  /** Derived: state === 'registered'. Kept for existing consumers. */
   connected: boolean
+  state: NetworkConnState
+  /** Negotiated IRCv3 caps, set from net:state on registration. */
+  caps?: string[]
 }
 
 export interface SearchResults {
@@ -58,6 +68,8 @@ export interface ChatState {
   replyingTo: string | null
   /** url → PreviewResult (only ok:true results stored) */
   previews: Record<string, PreviewResult>
+  /** Accumulated /LIST results for the channel browser, or null before a listChannels() call. */
+  channelList: { networkId: number; channels: Array<{ name: string; users: number; topic: string }>; done: boolean } | null
 }
 
 export interface ChatActions {
@@ -101,6 +113,16 @@ export interface ChatActions {
   listChannels(networkId: number, filter?: string): void
   /** Create/select a PM with `nick` on `networkId` and send `text`. */
   messageUser(networkId: number, nick: string, text: string): void
+  /** Create the PM target with `nick` on `networkId` if missing and select it. Sends nothing. */
+  openDm(networkId: number, nick: string): void
+  /** Send a NOTICE to `target` (uses chat:send with notice flag). */
+  notice(networkId: number, target: string, text: string): void
+  /** Set away status with an optional message (omit message to clear). */
+  setAway(networkId: number, message?: string): void
+  /** Invite `nick` to `channel` on `networkId`. */
+  invite(networkId: number, nick: string, channel: string): void
+  /** Request the member list for `channel` on `networkId`. */
+  names(networkId: number, channel: string): void
 }
 
 export type ChatStore = ChatState & ChatActions

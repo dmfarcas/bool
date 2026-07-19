@@ -64,3 +64,22 @@ body {
     grid-template-columns: 56px 232px 1fr;
   }
 }
+
+/* Narrow / mobile: sidebar + rail collapse into a drawer overlay. */
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .app .rail,
+  .app .side {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 900;
+    transform: translateX(-100%);
+    transition: transform 0.2s cubic-bezier(.4,.9,.3,1.2);
+  }
+  .app .rail { width: 56px; }
+  .app .side { left: 56px; width: 232px; }
+  .app.drawer-open .rail,
+  .app.drawer-open .side { transform: none; box-shadow: 0 0 40px -4px var(--shadow-overlay, rgba(0,0,0,.6)); }
+  .app.drawer-open::after {
+    content: ""; position: fixed; inset: 0; z-index: 850; background: var(--shadow-overlay, rgba(0,0,0,.45));
+  }
+  .drawer-toggle { display: inline-flex; }
+}

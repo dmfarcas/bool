@@ -14,7 +14,7 @@ describe('TypingLine', () => {
   function seed(typers: Record<string, number>) {
     useChat.setState({
       selected: SELECTED,
-      networks: { 1: { id: 1, name: 'Freenode', host: 'irc.freenode.net', nick: 'me', connected: true } },
+      networks: { 1: { id: 1, name: 'Freenode', host: 'irc.freenode.net', nick: 'me', connected: true, state: 'registered' } },
       typing: { [SELECTED]: typers },
     })
   }

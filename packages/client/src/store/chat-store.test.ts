@@ -29,6 +29,63 @@ describe('chat store', () => {
     expect(useChat.getState().messages[key]!.map((m) => m.body)).toEqual(['hi'])
   })
 
+  it('net:state carries the full state and derives connected', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'connecting', nick: 'me' })
+    expect(useChat.getState().networks[1]!.state).toBe('connecting')
+    expect(useChat.getState().networks[1]!.connected).toBe(false)
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'me' })
+    expect(useChat.getState().networks[1]!.state).toBe('registered')
+    expect(useChat.getState().networks[1]!.connected).toBe(true)
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'reconnecting' })
+    expect(useChat.getState().networks[1]!.state).toBe('reconnecting')
+    expect(useChat.getState().networks[1]!.connected).toBe(false)
+
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'closed' })
+    expect(useChat.getState().networks[1]!.state).toBe('closed')
+    expect(useChat.getState().networks[1]!.connected).toBe(false)
+  })
+
+  it('net:state stores the negotiated caps on the network (Task 16)', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'me', caps: ['away-notify', 'message-tags'] })
+    expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
+  })
+
+  it('net:list on reconnect preserves caps and does not downgrade a live state (final review)', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'registered', nick: 'me', caps: ['away-notify', 'message-tags'] })
+    expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
+    expect(useChat.getState().networks[1]!.state).toBe('registered')
+
+    // Server sends net:list on every WS (re)subscribe — including internal
+    // reconnects that never reset Zustand state (T3). A still-registered
+    // network should keep its caps and 'registered' state, not get wiped.
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    expect(useChat.getState().networks[1]!.caps).toEqual(['away-notify', 'message-tags'])
+    expect(useChat.getState().networks[1]!.state).toBe('registered')
+    expect(useChat.getState().networks[1]!.connected).toBe(true)
+
+    // A network mid-'connecting' must not be downgraded to 'closed' by a
+    // net:list that only reports connected:false (it carries no fine-grained state).
+    emitServer({ type: 'net:state', networkId: 1, name: 'Libera', state: 'connecting', nick: 'me' })
+    expect(useChat.getState().networks[1]!.state).toBe('connecting')
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: false }] })
+    expect(useChat.getState().networks[1]!.state).toBe('connecting')
+  })
+
   it('send() posts a chat:send for the selected target', () => {
     const { sock, open } = fakeSocket()
     useChat.getState().init(() => sock)
@@ -50,13 +107,18 @@ describe('chat store', () => {
   })
 
   it('sets connection to "open" when socket opens and "closed" when it closes', () => {
-    const { sock, open, close } = fakeSocket()
-    useChat.getState().init(() => sock)
-    expect(useChat.getState().connection).toBe('connecting')
-    open()
-    expect(useChat.getState().connection).toBe('open')
-    close()
-    expect(useChat.getState().connection).toBe('closed')
+    vi.useFakeTimers()
+    try {
+      const { sock, open, close } = fakeSocket()
+      useChat.getState().init(() => sock)
+      expect(useChat.getState().connection).toBe('connecting')
+      open()
+      expect(useChat.getState().connection).toBe('open')
+      close()
+      expect(useChat.getState().connection).toBe('closed')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('sets lastError on net:error', () => {
@@ -282,5 +344,307 @@ describe('chat store', () => {
     expect(useChat.getState().targets[key]!.kind).toBe('pm')
     expect(useChat.getState().selected).toBe(key)
     expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chat:send', networkId: 1, target: 'bob', text: 'hey' }))
+  })
+
+  it('openDm creates + selects the PM target without sending anything', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    vi.mocked(sock.send).mockClear() // drop the 'hello' handshake frame sent on open
+    useChat.getState().openDm(1, 'ada')
+    expect(useChat.getState().selected).toBe('1:ada')
+    expect(useChat.getState().targets['1:ada']).toMatchObject({ kind: 'pm', target: 'ada' })
+    expect(sock.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('chat-store — WS-6 command actions', () => {
+  it('notice() sends a chat:send with notice=true', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().notice(1, 'ada', 'heads up')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chat:send', networkId: 1, target: 'ada', text: 'heads up', notice: true }))
+  })
+
+  it('setAway() sends user:away with the message; empty clears it', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().setAway(1, 'brb')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'user:away', networkId: 1, message: 'brb' }))
+    useChat.getState().setAway(1)
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'user:away', networkId: 1 }))
+  })
+
+  it('invite() sends user:invite', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().invite(1, 'ada', '#dev')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'user:invite', networkId: 1, nick: 'ada', channel: '#dev' }))
+  })
+
+  it('names() requests the member list', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().names(1, '#dev')
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:names:req', networkId: 1, channel: '#dev' }))
+  })
+
+  // --- join opens channel (F1) ---
+  it('join() selects the channel once the server confirms our join', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().join(1, '#dev')
+    // server confirms:
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    expect(useChat.getState().selected).toBe('1:#dev')
+  })
+
+  it('a rejoin replayed by the server does NOT yank selection', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().select('1:#other')
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    expect(useChat.getState().selected).toBe('1:#other')
+  })
+
+  // --- mentions (F2) ---
+  it('counts a mention when an unselected channel message contains our nick', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    emitServer({ type: 'chat:msg', networkId: 1, target: '#dev', from: 'ada', kind: 'privmsg', text: 'hey me: look', self: false })
+    const t = useChat.getState().targets['1:#dev']!
+    expect(t.unread).toBe(1)
+    expect(t.mentions).toBe(1)
+  })
+
+  it('does not count substring false-positives (nick "me" inside "some")', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    emitServer({ type: 'chat:msg', networkId: 1, target: '#dev', from: 'ada', kind: 'privmsg', text: 'awesome stuff', self: false })
+    expect(useChat.getState().targets['1:#dev']!.mentions ?? 0).toBe(0)
+  })
+
+  it('select() clears mentions along with unread', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    emitServer({ type: 'net:list', networks: [{ id: 1, name: 'Libera', host: 'h', port: 6697, tls: true, nick: 'me', connected: true }] })
+    emitServer({ type: 'chat:msg', networkId: 1, target: '#dev', from: 'ada', kind: 'privmsg', text: 'hey me: look', self: false })
+    expect(useChat.getState().targets['1:#dev']!.mentions).toBe(1)
+    useChat.getState().select('1:#dev')
+    expect(useChat.getState().targets['1:#dev']!.unread).toBe(0)
+    expect(useChat.getState().targets['1:#dev']!.mentions).toBe(0)
+  })
+
+  // --- session:targets ---
+  it('session:targets creates missing targets but never clobbers live ones', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    // Live target with unread 5 already exists (e.g. from a chat:msg received this session).
+    useChat.setState({
+      targets: {
+        [targetKey(1, '#dev')]: { networkId: 1, target: '#dev', kind: 'channel', unread: 5 },
+      },
+    } as any)
+
+    emitServer({
+      type: 'session:targets',
+      targets: [
+        { networkId: 1, target: '#dev', kind: 'channel', unread: 1 },
+        { networkId: 1, target: 'ada', kind: 'pm', unread: 2 },
+      ],
+    })
+
+    const targets = useChat.getState().targets
+    // Live target keeps its unread count — the snapshot must not clobber it.
+    expect(targets[targetKey(1, '#dev')]!.unread).toBe(5)
+    // Missing target is created from the snapshot.
+    expect(targets[targetKey(1, 'ada')]).toEqual({ networkId: 1, target: 'ada', kind: 'pm', unread: 2 })
+  })
+})
+
+describe('chat-store — join/part/quit render as system lines (Task 15)', () => {
+  it('a join renders as a system line in the channel messages', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [] } } })
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+    const msgs = useChat.getState().messages[key] ?? []
+    expect(msgs.some((m) => m.kind === 'system' && /ada joined/.test(m.body))).toBe(true)
+  })
+
+  it('system lines never bump unread or mentions', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [] } } })
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+    expect(useChat.getState().targets[key]?.unread ?? 0).toBe(0)
+    expect(useChat.getState().targets[key]?.mentions ?? 0).toBe(0)
+  })
+
+  it('a system join line has an empty sender — never bumps unread/mentions by construction', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [] } } })
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'ada', self: false })
+    const sys = (useChat.getState().messages[key] ?? []).find((m) => m.kind === 'system')
+    expect(sys?.sender).toBe('')
+  })
+
+  it('our own (self) join also appends a system line', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    const msgs = useChat.getState().messages[key] ?? []
+    expect(msgs.some((m) => m.kind === 'system' && /joined/.test(m.body))).toBe(true)
+  })
+
+  it('a replayed self join (target already exists, e.g. session resume / reconnect) does NOT append another system line', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    // First join — genuinely new this session, appends exactly one system line.
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    const afterFirst = useChat.getState().messages[key] ?? []
+    expect(afterFirst.filter((m) => m.kind === 'system' && /joined/.test(m.body))).toHaveLength(1)
+
+    // Server re-fires chan:join self:true for the same target — session resume rejoin
+    // or irc-framework auto_reconnect replay. The target already exists, so this must
+    // be a no-op for the transcript.
+    emitServer({ type: 'chan:join', networkId: 1, channel: '#dev', nick: 'me', self: true })
+    const afterReplay = useChat.getState().messages[key] ?? []
+    expect(afterReplay.filter((m) => m.kind === 'system' && /joined/.test(m.body))).toHaveLength(1)
+  })
+
+  it('a part renders a system "left" line, including the reason when present', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key = targetKey(1, '#dev')
+    useChat.setState({ targets: { [key]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] } } })
+    emitServer({ type: 'chan:part', networkId: 1, channel: '#dev', nick: 'ada', reason: 'bye' })
+    const msgs = useChat.getState().messages[key] ?? []
+    expect(msgs.some((m) => m.kind === 'system' && /ada left \(bye\)/.test(m.body))).toBe(true)
+  })
+
+  it('a quit renders a system "quit" line only in channels the nick was actually in', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const inKey = targetKey(1, '#dev')
+    const notInKey = targetKey(1, '#other')
+    useChat.setState({
+      targets: {
+        [inKey]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] },
+        [notInKey]: { networkId: 1, target: '#other', kind: 'channel', unread: 0, names: [{ nick: 'bob', modes: [] }] },
+      },
+    })
+    emitServer({ type: 'presence:quit', networkId: 1, nick: 'ada', reason: 'Ping timeout' })
+    const inMsgs = useChat.getState().messages[inKey] ?? []
+    const notInMsgs = useChat.getState().messages[notInKey] ?? []
+    expect(inMsgs.some((m) => m.kind === 'system' && /ada quit \(Ping timeout\)/.test(m.body))).toBe(true)
+    expect(notInMsgs.some((m) => m.kind === 'system')).toBe(false)
+  })
+
+  it('presence:away flips the away flag on every matching names entry across the network (Task 16)', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const key1 = targetKey(1, '#dev')
+    const key2 = targetKey(1, '#other')
+    useChat.setState({
+      targets: {
+        [key1]: { networkId: 1, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }, { nick: 'bob', modes: [] }] },
+        [key2]: { networkId: 1, target: '#other', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] },
+      },
+    })
+    emitServer({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })
+    expect(useChat.getState().targets[key1]!.names).toEqual([{ nick: 'ada', modes: [], away: true }, { nick: 'bob', modes: [] }])
+    expect(useChat.getState().targets[key2]!.names).toEqual([{ nick: 'ada', modes: [], away: true }])
+
+    emitServer({ type: 'presence:away', networkId: 1, nick: 'ada', away: false })
+    expect(useChat.getState().targets[key1]!.names).toEqual([{ nick: 'ada', modes: [], away: false }, { nick: 'bob', modes: [] }])
+  })
+
+  it('presence:away does not touch targets on other networks', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    const otherNetKey = targetKey(2, '#dev')
+    useChat.setState({
+      targets: {
+        [otherNetKey]: { networkId: 2, target: '#dev', kind: 'channel', unread: 0, names: [{ nick: 'ada', modes: [] }] },
+      },
+    })
+    emitServer({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })
+    expect(useChat.getState().targets[otherNetKey]!.names).toEqual([{ nick: 'ada', modes: [] }])
+  })
+})
+
+describe('chat-store — channel browser (audit F5)', () => {
+  it('listChannels() resets channelList before sending chan:list', () => {
+    const { sock, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().listChannels(1)
+    expect(useChat.getState().channelList).toEqual({ networkId: 1, channels: [], done: false })
+    expect(sock.send).toHaveBeenCalledWith(JSON.stringify({ type: 'chan:list', networkId: 1 }))
+  })
+
+  it('accumulates chan:list:results batches for the same network and flips done', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().listChannels(1)
+
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [{ name: '#a', users: 3, topic: 'first' }], done: false })
+    expect(useChat.getState().channelList).toEqual({
+      networkId: 1,
+      channels: [{ name: '#a', users: 3, topic: 'first' }],
+      done: false,
+    })
+
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [{ name: '#b', users: 1, topic: 'second' }], done: false })
+    expect(useChat.getState().channelList!.channels).toEqual([
+      { name: '#a', users: 3, topic: 'first' },
+      { name: '#b', users: 1, topic: 'second' },
+    ])
+    expect(useChat.getState().channelList!.done).toBe(false)
+
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [], done: true })
+    expect(useChat.getState().channelList!.done).toBe(true)
+    expect(useChat.getState().channelList!.channels).toHaveLength(2)
+  })
+
+  it('a new listChannels() call clears previous results', () => {
+    const { sock, emitServer, open } = fakeSocket()
+    useChat.getState().init(() => sock)
+    open()
+    useChat.getState().listChannels(1)
+    emitServer({ type: 'chan:list:results', networkId: 1, channels: [{ name: '#a', users: 3, topic: 'first' }], done: true })
+    expect(useChat.getState().channelList!.channels).toHaveLength(1)
+
+    useChat.getState().listChannels(1)
+    expect(useChat.getState().channelList).toEqual({ networkId: 1, channels: [], done: false })
   })
 })

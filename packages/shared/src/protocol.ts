@@ -25,7 +25,7 @@ export const netDisconnectSchema = z.object({ type: z.literal('net:disconnect'),
 export const netListReqSchema = z.object({ type: z.literal('net:list') })
 export const chanJoinSchema = z.object({ type: z.literal('chan:join'), networkId: z.number().int(), channel: z.string() })
 export const chanPartSchema = z.object({ type: z.literal('chan:part'), networkId: z.number().int(), channel: z.string() })
-export const chatSendSchema = z.object({ type: z.literal('chat:send'), networkId: z.number().int(), target: z.string(), text: z.string(), replyTo: z.string().optional(), action: z.boolean().optional() })
+export const chatSendSchema = z.object({ type: z.literal('chat:send'), networkId: z.number().int(), target: z.string(), text: z.string(), replyTo: z.string().optional(), action: z.boolean().optional(), notice: z.boolean().optional() })
 export const userNickSchema = z.object({ type: z.literal('user:nick'), networkId: z.number().int(), nick: z.string() })
 export const chanTopicSetSchema = z.object({ type: z.literal('chan:topic:set'), networkId: z.number().int(), channel: z.string(), topic: z.string() })
 export const chanKickSchema = z.object({ type: z.literal('chan:kick'), networkId: z.number().int(), channel: z.string(), nick: z.string(), reason: z.string().optional() })
@@ -48,6 +48,11 @@ export const historyRequestSchema = z.object({
 export const readSetSchema = z.object({ type: z.literal('read:set'), networkId: z.number().int(), target: z.string(), ts: z.number() })
 export const readListReqSchema = z.object({ type: z.literal('read:list') })
 
+// --- WS-6: new client->server messages ---
+export const userAwaySchema = z.object({ type: z.literal('user:away'), networkId: z.number().int(), message: z.string().optional() })
+export const userInviteSchema = z.object({ type: z.literal('user:invite'), networkId: z.number().int(), nick: z.string(), channel: z.string() })
+export const chanNamesReqSchema = z.object({ type: z.literal('chan:names:req'), networkId: z.number().int(), channel: z.string() })
+
 export const clientMessageSchema = z.discriminatedUnion('type', [
   helloSchema, pingSchema,
   netAddSchema, netRemoveSchema, netConnectSchema, netDisconnectSchema, netListReqSchema,
@@ -55,6 +60,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   readSetSchema, readListReqSchema,
   typingSetSchema, reactAddSchema, reactRemoveSchema,
   userNickSchema, chanTopicSetSchema, chanKickSchema, chanModeSchema, userWhoisSchema, chanListSchema,
+  userAwaySchema, userInviteSchema, chanNamesReqSchema,
 ])
 export type ClientMessage = z.infer<typeof clientMessageSchema>
 
@@ -74,6 +80,8 @@ export const netStateSchema = z.object({
   name: z.string(),
   state: z.enum(['connecting', 'registered', 'reconnecting', 'closed']),
   nick: z.string().optional(),
+  /** Negotiated IRCv3 caps (client.network.cap.enabled), set on registration. */
+  caps: z.array(z.string()).optional(),
 })
 export const netListSchema = z.object({
   type: z.literal('net:list'),
@@ -114,13 +122,17 @@ export const chanPartEvtSchema = z.object({ type: z.literal('chan:part'), networ
 export const chanTopicSchema = z.object({ type: z.literal('chan:topic'), networkId: z.number().int(), channel: z.string(), topic: z.string() })
 export const presenceQuitSchema = z.object({ type: z.literal('presence:quit'), networkId: z.number().int(), nick: z.string(), reason: z.string().optional() })
 export const presenceNickSchema = z.object({ type: z.literal('presence:nick'), networkId: z.number().int(), oldNick: z.string(), newNick: z.string() })
+export const presenceAwaySchema = z.object({ type: z.literal('presence:away'), networkId: z.number().int(), nick: z.string(), away: z.boolean() })
 
 export const storedMsgSchema = z.object({
   id: z.number().int(),
   networkId: z.number().int(),
   target: z.string(),
   sender: z.string(),
-  kind: z.enum(['privmsg', 'notice', 'action']),
+  // 'system' is client-synthesized only (join/part/quit lines) — never sent by the
+  // server over chat:msg (see chatMsgSchema above, which keeps the 3-value enum) and
+  // never persisted/queried via listRecentTargets.
+  kind: z.enum(['privmsg', 'notice', 'action', 'system']),
   body: z.string(),
   ts: z.number(),
   msgid: z.string().optional(),
@@ -140,6 +152,23 @@ export const readListSchema = z.object({
 export const typingUpdateSchema = z.object({ type: z.literal('typing:update'), networkId: z.number().int(), target: z.string(), nick: z.string(), state: z.enum(['active', 'done']) })
 export const reactUpdateSchema = z.object({ type: z.literal('react:update'), networkId: z.number().int(), target: z.string(), msgid: z.string(), emoji: z.string(), nick: z.string(), action: z.enum(['add', 'remove']) })
 
+export const sessionTargetsSchema = z.object({
+  type: z.literal('session:targets'),
+  targets: z.array(z.object({
+    networkId: z.number().int(),
+    target: z.string(),
+    kind: z.enum(['channel', 'pm', 'status']),
+    unread: z.number().int(),
+  })),
+})
+
+export const chanListResultsSchema = z.object({
+  type: z.literal('chan:list:results'),
+  networkId: z.number().int(),
+  channels: z.array(z.object({ name: z.string(), users: z.number().int(), topic: z.string() })),
+  done: z.boolean(),
+})
+
 export const previewResultSchema = z.object({
   type: z.literal('preview:result'),
   url: z.string(),
@@ -154,11 +183,13 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   welcomeSchema, pongSchema, errorSchema,
   netStateSchema, netListSchema, netErrorSchema,
   chatMsgSchema, chanNamesSchema, chanJoinEvtSchema, chanPartEvtSchema, chanTopicSchema,
-  presenceQuitSchema, presenceNickSchema,
+  presenceQuitSchema, presenceNickSchema, presenceAwaySchema,
   searchResultsSchema, historyBatchSchema,
   readUpdateSchema, readListSchema,
   typingUpdateSchema, reactUpdateSchema,
   previewResultSchema,
+  sessionTargetsSchema,
+  chanListResultsSchema,
 ])
 export type ServerMessage = z.infer<typeof serverMessageSchema>
 

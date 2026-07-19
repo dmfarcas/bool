@@ -1,0 +1,19 @@
+# docker-compose.ci.yml — bool + a throwaway IRC server, for the smoke gate.
+services:
+  bool:
+    build: .
+    ports:
+      - "3030:3030"
+    environment:
+      BETTER_AUTH_URL: http://localhost:3030
+    volumes:
+      - bool-ci-data:/data
+    depends_on:
+      - irc
+  irc:
+    image: ghcr.io/ergochat/ergo:stable
+    ports:
+      - "6667:6667"
+
+volumes:
+  bool-ci-data:

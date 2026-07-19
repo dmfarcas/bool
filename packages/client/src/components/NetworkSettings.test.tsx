@@ -15,7 +15,7 @@ afterEach(() => {
 function seedNetwork() {
   useChat.setState({
     networks: {
-      42: { id: 42, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true },
+      42: { id: 42, name: 'Libera.Chat', host: 'irc.libera.chat', nick: 'dmf', connected: true, state: 'registered' },
     },
   })
 }
@@ -111,7 +111,7 @@ describe('NetworkSettings', () => {
   it('shows a Connect button for disconnected networks', () => {
     useChat.setState({
       networks: {
-        5: { id: 5, name: 'TestNet', host: 'irc.test.net', nick: 'me', connected: false },
+        5: { id: 5, name: 'TestNet', host: 'irc.test.net', nick: 'me', connected: false, state: 'closed' },
       },
     })
     render(<NetworkSettings onClose={() => {}} />)
@@ -130,5 +130,17 @@ describe('NetworkSettings', () => {
     expect(screen.getByLabelText(/realname/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/sasl account/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/sasl password/i)).toBeInTheDocument()
+  })
+
+  it('renders a Back button that calls onBack when provided', () => {
+    const onBack = vi.fn()
+    render(<NetworkSettings onClose={() => {}} onBack={onBack} />)
+    fireEvent.click(screen.getByRole('button', { name: /back to directory/i }))
+    expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it('renders no Back button when onBack is absent', () => {
+    render(<NetworkSettings onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: /back to directory/i })).not.toBeInTheDocument()
   })
 })

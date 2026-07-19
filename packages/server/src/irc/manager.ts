@@ -1,7 +1,8 @@
 import type { ServerMessage } from '@bool/shared'
 import { IrcConnection, type IrcClientFactory } from './connection.js'
-import { getNetwork } from '../networks.js'
+import { getNetwork, listAutoConnect } from '../networks.js'
 import { storeMessage } from '../messages.js'
+import { upsertJoined, markParted, listJoined } from '../channel-state.js'
 import { Hub } from './hub.js'
 import { maybeNotify } from '../notifier.js'
 import { fetchPreview } from '../link-preview.js'
@@ -52,6 +53,14 @@ export class IrcManager {
           console.error('[IrcManager] persistingSink: storeMessage failed', err)
         }
       }
+      if (msg.type === 'chan:join' && msg.self) upsertJoined(msg.networkId, msg.channel)
+      if (msg.type === 'chan:part' && msg.nick === conn.currentNick()) markParted(msg.networkId, msg.channel)
+      if (msg.type === 'net:state' && msg.state === 'registered') {
+        // Rejoin every persisted channel after (re)registration — this is what
+        // makes an IRC session resume across server restarts (audit B3).
+        for (const ch of listJoined(msg.networkId)) conn.join(ch)
+      }
+
       this.hub.publish(userId, msg)
       if (msg.type === 'chat:msg') {
         maybeNotify(userId, msg, {
@@ -75,10 +84,13 @@ export class IrcManager {
                   ...(res.image !== undefined ? { image: res.image } : {}),
                   ...(res.siteName !== undefined ? { siteName: res.siteName } : {}),
                 })
+              } else {
+                console.warn('[preview] not ok', res.url, res.reason)
               }
             })
-            .catch(() => {
-              // Silently swallow — preview failure is non-fatal
+            .catch((err) => {
+              // Preview failure must stay non-fatal — log, never throw.
+              console.warn('[preview] failed', urlMatch[0], err?.message)
             })
         }
       }
@@ -159,6 +171,30 @@ export class IrcManager {
     c.whois(nick)
     return true
   }
+  notice(userId: string, networkId: number, target: string, text: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.notice(target, text)
+    return true
+  }
+  setAway(userId: string, networkId: number, message?: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.setAway(message)
+    return true
+  }
+  invite(userId: string, networkId: number, nick: string, channel: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.invite(nick, channel)
+    return true
+  }
+  requestNames(userId: string, networkId: number, channel: string): boolean {
+    const c = this.conns.get(keyOf(userId, networkId))
+    if (!c || !c.isConnected()) return false
+    c.requestNames(channel)
+    return true
+  }
   listChannels(userId: string, networkId: number, filter?: string): boolean {
     const c = this.conns.get(keyOf(userId, networkId))
     if (!c || !c.isConnected()) return false
@@ -177,5 +213,16 @@ export class IrcManager {
   }
   isConnected(userId: string, networkId: number): boolean {
     return this.conns.get(keyOf(userId, networkId))?.isConnected() ?? false
+  }
+
+  /** Reconnect every network the operator had running (called once at boot). */
+  resumeAll(): void {
+    for (const { userId, networkId } of listAutoConnect()) {
+      try {
+        this.connectNetwork(userId, networkId)
+      } catch (err) {
+        console.error(`[IrcManager] resume failed for network ${networkId}`, err)
+      }
+    }
   }
 }

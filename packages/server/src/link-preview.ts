@@ -153,6 +153,13 @@ export interface PreviewResult {
   description?: string
   image?: string
   siteName?: string
+  /**
+   * Internal-only failure classification (e.g. "HTTP 404", "timeout", "body
+   * too large", or an SSRF-guard message). Never sent to clients — the wire
+   * contract is `previewResultSchema` in @bool/shared, which has no such
+   * field. Present only when `ok` is false, for server-side diagnostics.
+   */
+  reason?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -176,6 +183,20 @@ function pinnedGet(url: URL, ip: string): Promise<{ body: string; location?: str
 
     const timer = setTimeout(() => reject(new Error('timeout')), FETCH_TIMEOUT_MS)
 
+    // Pin to the pre-validated IP to prevent DNS rebinding: never re-resolve
+    // the hostname, always hand back the closure-captured `ip`. Node's
+    // `net.LookupFunction` always calls back as (hostname, options, callback);
+    // `options.all` (set by Happy Eyeballs, default-on since Node 20) selects
+    // between the array-returning and single-address callback forms.
+    const pinnedLookup: import('node:net').LookupFunction = (_hostname, lookupOptions, callback) => {
+      const family = ip.includes(':') ? 6 : 4
+      if (lookupOptions.all === true) {
+        callback(null, [{ address: ip, family }])
+      } else {
+        callback(null, ip, family)
+      }
+    }
+
     const options: http.RequestOptions = {
       hostname: url.hostname,
       port: url.port || (url.protocol === 'https:' ? 443 : 80),
@@ -186,10 +207,7 @@ function pinnedGet(url: URL, ip: string): Promise<{ body: string; location?: str
         Accept: 'text/html,application/xhtml+xml',
         'Accept-Language': 'en-US,en;q=0.5',
       },
-      // Pin to the pre-validated IP to prevent DNS rebinding
-      lookup: (_hostname: string, _opts: unknown, callback: (err: Error | null, address: string, family: number) => void) => {
-        callback(null, ip, ip.includes(':') ? 6 : 4)
-      },
+      lookup: pinnedLookup,
     }
 
     const req = mod.get(options as any, (res) => {
@@ -323,8 +341,8 @@ export async function fetchPreview(
   let validated: { url: URL; ip: string }
   try {
     validated = await assertFn(url, lookupFn ? { lookup: lookupFn } : undefined)
-  } catch {
-    const result: PreviewResult = { url, ok: false }
+  } catch (err) {
+    const result: PreviewResult = { url, ok: false, reason: err instanceof Error ? err.message : String(err) }
     upsertCache(result)
     return result
   }
@@ -343,8 +361,8 @@ export async function fetchPreview(
     const result: PreviewResult = { url, ok: true, ...meta }
     upsertCache(result)
     return result
-  } catch {
-    const result: PreviewResult = { url, ok: false }
+  } catch (err) {
+    const result: PreviewResult = { url, ok: false, reason: err instanceof Error ? err.message : String(err) }
     upsertCache(result)
     return result
   }

@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.js'
 import { getDb } from './db.js'
 import { ensureAppSchema } from './schema.js'
+import { signUpUser } from '../test/signup.js'
 
 // A minimal valid 1×1 transparent PNG (67 bytes)
 const TINY_PNG = Buffer.from(
@@ -57,11 +58,7 @@ afterEach(() => {
 const uniq = () => `u${Math.floor(performance.now() * 1000) % 1_000_000_000}`
 
 async function signUpAndGetCookie(name: string): Promise<string> {
-  const signup = await app.inject({
-    method: 'POST',
-    url: '/api/auth/sign-up/email',
-    payload: { email: `${name}@example.test`, password: 'password1234', name, username: name },
-  })
+  const signup = await signUpUser(app, name)
   expect(signup.statusCode).toBeLessThan(400)
   const cookie = signup.headers['set-cookie']
   return Array.isArray(cookie) ? cookie.join('; ') : String(cookie)

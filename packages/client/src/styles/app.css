@@ -5,6 +5,69 @@
    Uses CSS variables from tokens.css — no hardcoded colors.
    ============================================================ */
 
+/* ===========================================================================
+   Live-log wrapper — keeps Virtuoso height behavior intact inside role=log.
+   =========================================================================== */
+[role="log"] { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+/* ===========================================================================
+   Empty state wrapper — centers EmptyState in the message pane.
+   =========================================================================== */
+.msgs-empty-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
+
+/* ===========================================================================
+   History-loading skeleton.
+   =========================================================================== */
+.skel { display: flex; flex-direction: column; gap: var(--group-gap); padding: 10px 16px; }
+.skel-row { display: grid; grid-template-columns: 52px 1fr; gap: 0 10px; align-items: center; }
+.skel-gutter, .skel-line {
+  height: var(--msg-fs);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-3), var(--bg-4), var(--bg-3));
+  background-size: 200% 100%;
+  animation: skel-shimmer 1.4s ease-in-out infinite;
+}
+.skel-gutter { width: 34px; justify-self: end; }
+@keyframes skel-shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .skel-gutter, .skel-line { animation: none; background: var(--bg-3); }
+}
+
+/* ===========================================================================
+   Connection error / reconnecting banner.
+   =========================================================================== */
+.conn-banner {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: 10px; max-width: min(600px, 90vw);
+  padding: 8px 14px; border-radius: var(--radius);
+  background: var(--bg-3); font-family: var(--mono); font-size: 12px;
+  box-shadow: 0 4px 20px -4px var(--shadow-overlay, rgba(0,0,0,0.5));
+}
+.conn-banner.error { border: 1px solid var(--red); color: var(--red); }
+.conn-banner.warn { border: 1px solid var(--amber); color: var(--amber); }
+.conn-banner-text { flex: 1; }
+.conn-banner-dismiss {
+  min-width: 24px; min-height: 24px; background: none; border: none;
+  color: var(--ink-2); cursor: pointer; font-family: var(--mono); font-size: 13px; line-height: 1;
+}
+.conn-banner-icon { font-size: 13px; }
+
+/* ===========================================================================
+   Mobile drawer toggle — hidden on wide screens (sidebar always present).
+   Shown at narrow widths via the responsive block in base.css.
+   =========================================================================== */
+.drawer-toggle { display: none; }
+
+/* ===========================================================================
+   Touch target enlargement on coarse pointers (44px).
+   =========================================================================== */
+@media (pointer: coarse) {
+  .net-btn { width: 44px; height: 44px; }
+  .chan { min-height: 44px; }
+  .tb-btn, .drawer-toggle, .conn-banner-dismiss, .grp-add { min-width: 44px; min-height: 44px; }
+  .mem { min-height: 44px; }
+}
+
 /* ---- Network rail ---- */
 .rail {
   background: var(--bg-1);
@@ -150,6 +213,56 @@
   color: var(--ink-2);
   margin-top: 3px;
   letter-spacing: .2px;
+}
+
+.net-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--amber);
+  margin-top: 4px;
+}
+
+.net-reconnect {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-0);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+.net-reconnect:hover {
+  border-color: var(--ink-3);
+}
+
+.side-search {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  color: var(--ink-2);
+}
+.side-search svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.side-search input {
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--ink-0);
+  font-family: var(--sans);
+  font-size: 12px;
+  width: 100%;
 }
 
 .side-scroll {
@@ -318,7 +431,9 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
+  flex: none;
   min-width: 0;
+  max-width: 40%;
 }
 
 .topbar .ch h1 {
@@ -343,6 +458,7 @@
   white-space: nowrap;
   border-left: 1px solid var(--line);
   padding-left: 12px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -735,6 +851,44 @@
   color: var(--ink-2);
 }
 
+/* ---- "?" shortcut cheatsheet overlay ---- */
+.cheat-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, 92vw);
+  max-height: 80vh;
+  overflow-y: auto;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: 0 40px 120px -20px var(--shadow-overlay, rgba(0,0,0,.8)), 0 0 0 1px var(--glow);
+  z-index: 901;
+  padding: 20px 22px;
+}
+.cheat-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 14px 0 6px;
+}
+.cheat-title:first-child { margin-top: 0; }
+.cheat-list { list-style: none; margin: 0; padding: 0; }
+.cheat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  padding: 2px 0;
+}
+.cheat-desc { font-size: 13px; color: var(--ink-1); }
+.cheat-cmd { font-family: var(--mono); font-size: 13px; color: var(--green); }
+.cheat-syntax { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+
 /* ===========================================================================
    Search Panel (Cmd-Shift-F / bool:open-search)
    Ported from design/overlay-search.html — Direction A theme.
@@ -1033,11 +1187,20 @@
   font-size: 13px;
   color: var(--ink-1);
   transition: background 0.12s, color 0.12s;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  font-family: inherit;
 }
 
 .mem:hover {
   background: var(--bg-3);
   color: var(--ink-0);
+}
+
+.mem.away {
+  opacity: 0.5;
 }
 
 .mem .av {
@@ -1074,6 +1237,52 @@
   font-family: var(--mono);
   font-weight: 700;
   flex: none;
+}
+
+/* ---- User popover (click a nick anywhere) ---- */
+.user-pop {
+  position: fixed;
+  z-index: 950;
+  min-width: 160px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px -8px var(--shadow-overlay, rgba(0,0,0,.6));
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.user-pop-nick {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.user-pop-item {
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink-0);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.user-pop-item:hover,
+.user-pop-item:focus-visible {
+  background: var(--bg-4);
+}
+
+.msg-nick-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
 /* ===========================================================================
@@ -1193,6 +1402,16 @@
   white-space: nowrap;
 }
 
+/* Negotiated IRCv3 caps, channel view only — quiet statline (Task 16) */
+.stat-caps {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---- Focus rings — shared :focus-visible indicator ---- */
 .net-btn:focus-visible,
 .reply-btn:focus-visible,
@@ -1246,6 +1465,20 @@
   opacity: 1;
   background: var(--bg-4);
   border-color: var(--line-2);
+}
+
+/* ---- Reaction "+" trigger (shown on .msg/.cont hover or focus, same as reply-btn) ---- */
+.rx-add {
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s;
+}
+
+.msg:hover .rx-add,
+.cont:hover .rx-add,
+.msg:focus-within .rx-add,
+.cont:focus-within .rx-add,
+.rx-add:focus-visible {
+  opacity: 1;
 }
 
 /* ---- Reply chip in Composer ---- */
@@ -1316,6 +1549,20 @@
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+
+/* Channel-entry orientation note (audit F7): rendered as the Virtuoso header
+   so it sits above the first message without faking a data row. */
+.msgs-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.msgs-start-line { flex: 1; height: 1px; background: var(--line); }
 
 /* ---- Message rows ---- */
 .msg,
@@ -1401,6 +1648,101 @@ a.link:hover {
   border-bottom-color: var(--blue);
 }
 
+/* ---- Day dividers (Task 15; ported from design/direction-a .daybar) ---- */
+.daybar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 8px;
+  color: var(--ink-3);
+}
+.daybar::before,
+.daybar::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.daybar span {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* ---- System / join-part-quit lines (Task 15; ported from design/direction-a .sys) ---- */
+.sys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 16px 1px 8px;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+.sys > .gutter {
+  width: 52px;
+  flex: none;
+  text-align: right;
+  font-size: 10px;
+  color: var(--ink-3);
+  user-select: none;
+}
+
+/* ---- Inline mention chip + self-mention row tint (Task 15) ---- */
+.mention-inline {
+  color: var(--amber);
+  background: var(--amber-dim);
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 500;
+}
+.msg.self-mention,
+.cont.self-mention {
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+
+/* ---- Code blocks + inline code spans (Task 15; ported from design/direction-a .code/.code-h) ---- */
+.code {
+  margin: 5px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-0);
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.code-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.code-h .lang {
+  font-size: 10px;
+  color: var(--green);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.code pre {
+  padding: 9px 12px;
+  overflow-x: auto;
+  line-height: 1.55;
+  color: var(--ink-1);
+  margin: 0;
+}
+.code-inline {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--m-magenta);
+  background: var(--bg-3);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
 /* ===========================================================================
    Composer
    =========================================================================== */
@@ -1434,6 +1776,22 @@ a.link:hover {
   user-select: none;
   align-self: flex-start;
   line-height: 1.4;
+}
+
+.comp-tools {
+  display: flex;
+  gap: 2px;
+}
+.comp-tools .ct {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+}
+.comp-tools .ct:hover {
+  color: var(--ink-0);
+  background: var(--bg-4);
 }
 
 .comp-foot {
@@ -1565,6 +1923,108 @@ a.link:hover {
 }
 .join-input::placeholder {
   color: var(--ink-3);
+}
+
+/* ===========================================================================
+   ChannelBrowser — live /LIST results (audit F5). Hosted inside a <Dialog>,
+   so this only styles the body content, not scrim/panel chrome.
+   =========================================================================== */
+
+.chb-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  margin-bottom: 12px;
+}
+
+.chb-search-mark {
+  font-family: var(--mono);
+  color: var(--green);
+  font-weight: 700;
+}
+
+.chb-search-input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--ink-0);
+  font-family: var(--sans);
+  font-size: 14px;
+}
+
+.chb-search-input::placeholder {
+  color: var(--ink-3);
+}
+
+.chb-status {
+  margin: 0 0 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.chb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  color: inherit;
+  cursor: pointer;
+  min-height: 24px;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.chb-row:hover,
+.chb-row:focus-visible {
+  background: var(--bg-4);
+  border-color: var(--green-dim);
+  outline: none;
+}
+
+.chb-row-name {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-0);
+}
+
+.chb-row-users {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--green);
+  background: var(--bg-4);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+
+.chb-row-topic {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ===========================================================================

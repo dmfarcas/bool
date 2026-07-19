@@ -150,6 +150,24 @@ describe('IrcConnection', () => {
     expect(msg).toMatchObject({ target: '*', from: '*', kind: 'notice', text: '#chan 42 a topic' })
   })
 
+  // audit F4: post-registration numerics (001-005 welcome, 372/375/376 MOTD,
+  // 251-255 LUSERS) never reached the `*` status buffer in production even
+  // though formatNumeric handles them. Root cause: irc-framework requests
+  // message-tags + server-time by default and virtually every modern server
+  // grants them, so the 'raw' event's `line` carries a leading IRCv3
+  // "@key=val;... " tag blob that formatNumeric didn't strip — verified live
+  // against a synthetic ircd with CAP negotiation, which delivered exactly
+  // this shape on client.on('raw', ...). This is the exact event shape observed.
+  it('routes a tagged welcome/MOTD numeric into the * status buffer (audit F4)', () => {
+    const { client, out } = makeConn()
+    client.emit('raw', {
+      line: '@time=2026-07-18T12:00:00.000Z;msgid=abc123 :server 001 bool :Welcome to the Network bool\r\n',
+      from_server: true,
+    })
+    const msg = out.find((m) => m.type === 'chat:msg' && (m as any).target === '*') as any
+    expect(msg).toMatchObject({ target: '*', from: '*', kind: 'notice', text: 'Welcome to the Network bool' })
+  })
+
   it('ignores client-originated raw lines', () => {
     const { client, out } = makeConn()
     client.emit('raw', { line: ':server 322 bool #chan 42 :a topic', from_server: false })
@@ -182,5 +200,144 @@ describe('IrcConnection', () => {
     expect(client.raw).toHaveBeenCalledWith('WHOIS bob')
     expect(client.raw).toHaveBeenCalledWith('LIST *rust*')
     expect(client.say).toHaveBeenCalledWith('#x', '\x01ACTION waves\x01')
+  })
+})
+
+describe('IrcConnection — DM target normalization (audit B1)', () => {
+  it('keys an incoming PM by the sender, not by our own nick', () => {
+    const { client, out } = makeConn()
+    // boolprobe717 sends us a PM: raw PRIVMSG target is OUR nick.
+    client.emit('message', { type: 'privmsg', nick: 'ada', target: 'bool', message: 'psst', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('ada')     // thread key = counterparty
+    expect(msg.from).toBe('ada')
+    expect(msg.self).toBe(false)
+  })
+
+  it('keys our own echoed PM by the recipient (unchanged)', () => {
+    const { client, out } = makeConn()
+    // echo-message: we sent a PM to ada; server echoes it back to us.
+    client.emit('message', { type: 'privmsg', nick: 'bool', target: 'ada', message: 'hi', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('ada')
+    expect(msg.self).toBe(true)
+  })
+
+  it('normalizes case-insensitively (IRC nicks are caseless)', () => {
+    const { client, out } = makeConn()
+    client.emit('message', { type: 'privmsg', nick: 'ada', target: 'BOOL', message: 'yo', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('ada')
+  })
+
+  it('leaves channel messages untouched', () => {
+    const { client, out } = makeConn()
+    client.emit('message', { type: 'privmsg', nick: 'ada', target: '#x', message: 'hi', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('#x')
+  })
+
+  it('keys a NickServ notice by the service nick', () => {
+    const { client, out } = makeConn()
+    client.emit('message', { type: 'notice', nick: 'NickServ', target: 'bool', message: 'identify pls', tags: {} })
+    const msg = out.find((m) => m.type === 'chat:msg') as any
+    expect(msg.target).toBe('NickServ')
+    expect(msg.kind).toBe('notice')
+  })
+})
+
+describe('IrcConnection — notice/away/invite/names (audit B6)', () => {
+  it('notice() sends a NOTICE, not a PRIVMSG', () => {
+    const { conn, client } = makeConn()
+    conn.notice('ada', 'heads up')
+    expect(client.raw).toHaveBeenCalledWith('NOTICE ada :heads up')
+    expect(client.say).not.toHaveBeenCalled()
+  })
+  it('setAway() sends AWAY with and without a message', () => {
+    const { conn, client } = makeConn()
+    conn.setAway('brb lunch')
+    expect(client.raw).toHaveBeenCalledWith('AWAY :brb lunch')
+    conn.setAway()
+    expect(client.raw).toHaveBeenCalledWith('AWAY')
+  })
+  it('invite() sends INVITE nick channel', () => {
+    const { conn, client } = makeConn()
+    conn.invite('ada', '#dev')
+    expect(client.raw).toHaveBeenCalledWith('INVITE ada #dev')
+  })
+  it('requestNames() sends NAMES channel', () => {
+    const { conn, client } = makeConn()
+    conn.requestNames('#dev')
+    expect(client.raw).toHaveBeenCalledWith('NAMES #dev')
+  })
+  it('CRLF is stripped from all raw args (no command injection)', () => {
+    const { conn, client } = makeConn()
+    conn.notice('ada\r\nQUIT', 'x\r\ny')
+    expect(client.raw).toHaveBeenCalledWith('NOTICE adaQUIT :xy')
+    conn.setAway('a\r\nb')
+    expect(client.raw).toHaveBeenCalledWith('AWAY :ab')
+    conn.invite('a\rb', '#c\nd')
+    expect(client.raw).toHaveBeenCalledWith('INVITE ab #cd')
+  })
+})
+
+describe('IrcConnection — channel list (audit F5)', () => {
+  it('forwards a channel list batch as chan:list:results with done:false', () => {
+    const { client, out } = makeConn()
+    client.emit('channel list', [{ channel: '#a', num_users: 42, topic: 't' }])
+    const msg = out.find((m) => m.type === 'chan:list:results') as any
+    expect(msg).toMatchObject({
+      type: 'chan:list:results',
+      networkId: 1,
+      channels: [{ name: '#a', users: 42, topic: 't' }],
+      done: false,
+    })
+  })
+
+  it('forwards channel list end as an empty done:true message', () => {
+    const { client, out } = makeConn()
+    client.emit('channel list', [{ channel: '#a', num_users: 42, topic: 't' }])
+    client.emit('channel list end')
+    const msgs = out.filter((m) => m.type === 'chan:list:results')
+    expect(msgs).toHaveLength(2)
+    expect(msgs[1]).toMatchObject({ type: 'chan:list:results', networkId: 1, channels: [], done: true })
+  })
+
+  it('defaults missing channel list fields', () => {
+    const { client, out } = makeConn()
+    client.emit('channel list', [{}])
+    const msg = out.find((m) => m.type === 'chan:list:results') as any
+    expect(msg.channels).toEqual([{ name: '', users: 0, topic: '' }])
+  })
+})
+
+describe('IrcConnection — away-notify presence + caps (Task 16)', () => {
+  it('forwards an away event as presence:away with away:true', () => {
+    const { client, out } = makeConn()
+    client.emit('away', { nick: 'ada' })
+    const msg = out.find((m) => m.type === 'presence:away') as any
+    expect(msg).toMatchObject({ type: 'presence:away', networkId: 1, nick: 'ada', away: true })
+  })
+
+  it('forwards a back event as presence:away with away:false', () => {
+    const { client, out } = makeConn()
+    client.emit('back', { nick: 'ada' })
+    const msg = out.find((m) => m.type === 'presence:away') as any
+    expect(msg).toMatchObject({ type: 'presence:away', networkId: 1, nick: 'ada', away: false })
+  })
+
+  it('skips away/back events for our own nick', () => {
+    const { client, out } = makeConn()
+    client.emit('away', { nick: 'bool' })
+    client.emit('back', { nick: 'bool' })
+    expect(out.some((m) => m.type === 'presence:away')).toBe(false)
+  })
+
+  it('includes negotiated caps in net:state on registered', () => {
+    const { client, out } = makeConn()
+    client.network.cap.enabled = ['away-notify', 'server-time', 'message-tags']
+    client.emit('registered', { nick: 'bool' })
+    const msg = out.find((m) => m.type === 'net:state' && (m as any).state === 'registered') as any
+    expect(msg).toMatchObject({ caps: ['away-notify', 'server-time', 'message-tags'] })
   })
 })
